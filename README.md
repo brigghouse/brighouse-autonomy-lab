@@ -92,10 +92,12 @@ conformance tests are, as far as a documented search found, new for MAVLink sign
 pip install -e ".[dev]"
 mavaudit scan --target tcp:127.0.0.1:5760 --duration 15 --active-probe --out reports/my-drone
 mavaudit scan --target udpin:127.0.0.1:14550 --fail-on high      # CI gate, exit code 3
+mavaudit verify --target tcp:127.0.0.1:5760 --key-hex <64-hex>   # prove this link refuses unsigned
 ```
 
 - **Passive by default.** It classifies every frame as MAVLink 1, unsigned MAVLink 2 or signed MAVLink 2, and never needs the key.
 - **`--active-probe`** sends two read-only, unsigned requests (a parameter read and an `AUTOPILOT_VERSION` request). This catches links that sign everything they send but still accept unsigned input.
+- **`verify`** proves, with the vehicle's own signing key, whether a link actually *enforces* signing: it sends an unsigned read and a signed read on one connection and reports **enforced** only when the unsigned one is refused while the vehicle is live and the signed one is answered, **exposed** when the unsigned one is answered, and **inconclusive** otherwise (never a silent pass). Read-only: it never writes a parameter or sends `SETUP_SIGNING`. Exit code 3 when a link is exposed.
 - **A worked example of the report** this produces is in [docs/example-free-check.md](docs/example-free-check.md), including the score breakdown, the protocol ceiling, and an explicit list of what was not tested.
 - **Findings MAV-001 to MAV-007** come with CRA Annex I references and related advisories (CVE-2026-1579, CVE-2026-32709, CVE-2020-10283). See [docs/findings.md](docs/findings.md).
 - **Scope guard:** loopback and private targets only. Before the active probe it also checks the address the traffic actually came from. An active probe over a serial port, which could go out over a telemetry radio, requires `--authorized --scope-ref <id>`.

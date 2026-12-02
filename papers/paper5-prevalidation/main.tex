@@ -1,0 +1,1353 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,calc}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\ssig}{\code{SETUP\_SIGNING}}
+\newcommand{\prr}{\code{PARAM\_REQUEST\_READ}}
+\input{stats.tex}
+
+\begin{document}
+
+\title{Proving a Refusal: Independent Pre-Merge Validation of a MAVLink~2 Signing Fix in ArduPilot, with a Review of Trusted-Channel Exemptions in Authenticated Command Links}
+
+\author{\IEEEauthorblockN{Ian Brighouse}
+\IEEEauthorblockA{London, United Kingdom \\
+ianbrighouse4@gmail.com}}
+
+\maketitle
+
+\begin{abstract}
+MAVLink~2 message signing authenticates the command link of most open-source
+drones, but the specification leaves each implementation to decide which unsigned
+frames are still accepted. ArduPilot accepts every unsigned frame on MAVLink
+channel~0, assuming that channel~0 is a physically local USB port; upstream
+issue~\#34489 showed that the assumption fails on Linux boards and whenever the
+first serial port stops speaking MAVLink, and pull request~\#34780 proposes to
+exempt only a port that reports itself as USB. We first review the literature
+that bears on such a fix under five questions: the MAVLink threat, hardening and
+attacks on deployed signing, divergent implementations of optional security
+features (with TLS as the mature analogue), trusted channels and first-use trust,
+and the validation of security patches together with the test-oracle problem. The
+review finds that no strand says what evidence should accompany the claim that a
+proposed fix makes a system \emph{refuse} something. We then state such a
+standard---liveness in the same window, a signed positive control on the same
+link, a measured wire version, an \emph{a priori} model prediction, and
+repetition---show by fault injection that it catches two silences a timeout rule
+records as refusals, and use it to validate the fix before merge, in
+software-in-the-loop and on the Linux hardware abstraction layer. All \NObs{}
+observations across two identical runs agree with the predicted policy, none is
+inconclusive, and all \NRej{} refusals carry an answered signed control; only
+\NDisc{} observations discriminate between builds, and the headline result was
+already summarised in a companion preprint. We then go beyond replies with a \emph{state oracle}, which
+reads back, over a signed link, whether a parameter or the key in force actually
+changed. It shows what the exemption means on the current \code{master}: a peer
+without the key on a channel-0 network link can not only write parameters but
+\emph{replace the signing key}, after which the legitimate operator's signed traffic
+is refused on every link until someone re-keys over channel~0 again. For any policy
+that tells keyless peers apart only by the port they arrive on, the capability that lets
+an owner recover a lost key and the one that lets anyone else take it over are the same;
+in the non-USB configurations tested the fix removes both, and the result holds on the
+current \code{master}. It leaves USB exempt by design and
+a radio-message allow-list and first-use provisioning untouched, and it removes the
+unsigned recovery port on Linux boards. A census of all 469 board
+definitions, generated with ArduPilot's own tooling, shows that 347 of 352 flight
+controllers keep USB as channel~0, that on 298 of them reassigning SERIAL0 moves the
+exemption onto a UART, and that every documented Linux start-up line that sets
+SERIAL0 puts a network or wireless link there. As of 25~November~2026 it was
+not merged.
+\end{abstract}
+
+\begin{IEEEkeywords}
+MAVLink, message signing, UAV security, patch validation, test oracles,
+trusted channel, secure by default, ArduPilot.
+\end{IEEEkeywords}
+
+%======================================================================
+\section{Introduction}
+\label{sec:intro}
+
+Open-source autopilots fly a large share of the world's small uncrewed aircraft,
+and almost all of them are commanded over MAVLink. Since 2016 MAVLink~2 has
+offered per-frame message signing~\cite{mavlink_signing}: a 48-bit truncated
+SHA-256 tag over a 32-byte shared secret, the frame, a link identifier and a
+timestamp. Signing is the only authentication the protocol has, and it is opt-in.
+Whether an aircraft that has opted in is actually protected depends on a further
+choice that the specification deliberately delegates: the rules under which an
+implementation still accepts frames that are unsigned or wrongly signed. The
+specification lists examples---accept everything on a ``secure channel'' such as a
+local USB cable or wired Ethernet, always accept \code{RADIO\_STATUS}, accept
+everything in an ``unsigned mode''---and requires only that frames failing the
+implementation's own rules be rejected~\cite{mavlink_signing}.
+
+ArduPilot encodes one of those examples in a single line. Its acceptance callback
+returns \emph{true} for every frame received on MAVLink channel~0, with a comment
+stating that channel~0 is assumed to be a secure channel, ``USB on ChibiOS
+boards''~\cite{ardupilot_master_7250f9d}. Its user documentation promises the
+corresponding behaviour: signing applies to non-USB serial ports, and ``USB
+connections are unaffected'', so that a user who has lost the key can still
+connect and reset it~\cite{ardupilot_signing}. But channel~0 is not a port; it is
+an index, assigned to the lowest-numbered serial port configured for MAVLink.
+Issue~\#34489~\cite{ardupilot_issue34489} reported that on Linux boards the
+documented start-up commands put the Wi-Fi UDP link on that index, and
+pull request~\#34780~\cite{p5_pr34780} (four commits, opened 15~October~2026)
+proposes the obvious repair: exempt channel~0 only if its port reports itself as
+USB. Our own earlier measurements showed that on the unpatched code the
+exemption follows the channel index rather than the transport~\cite{p5_paper1,p5_paper3}.
+
+A fix of this kind has an unusual evidential shape. Its purpose is to make the
+autopilot \emph{not} do something---not answer an unsigned request---and a test
+that observes nothing is consistent both with a refusing autopilot and with a
+dead link, a crashed simulator, or a probe that was never sent. The literature on
+test oracles calls the general problem the oracle problem~\cite{barr2015oracle};
+a 2026 preprint shows a sharp special case in flight software, where tests built
+by negating an added guard execute the same instructions before and after the
+patch and so say nothing about the guard's scope~\cite{mishra2026guardscope}.
+Meanwhile, security patches are known to fail in practice: in a study of more than
+4,000 fixes, nearly 5\% of security fixes negatively affected the software and 7\%
+did not completely remove the vulnerability they targeted~\cite{li2017patches}.
+An independent, pre-merge check of a security fix is therefore worth doing, but
+only if its negative results are themselves evidence.
+
+\subsection{Research questions}
+\begin{itemize}
+\item[\textbf{RQ1}] What does the existing literature establish about
+implementation-defined acceptance in authenticated command links, about
+trusted-channel exemptions, and about validating security fixes---and where
+does it leave a gap?
+\item[\textbf{RQ2}] What evidence is sufficient to record that a protocol
+implementation \emph{refused} a request, as opposed to failing to answer it?
+\item[\textbf{RQ3}] Does pull request~\#34780 remove the channel-0 exemption in
+the configurations where it can be exercised without hardware, while leaving the
+documented USB behaviour unchanged?
+\item[\textbf{RQ4}] What does the fix leave open, and what does it cost?
+\end{itemize}
+
+\subsection{Contributions and relation to earlier work}
+\begin{enumerate}
+\item A structured narrative review, under five questions, of the literature
+relevant to the question (Section~\ref{sec:review}), with its search method, inclusion rules and
+the evidential basis of every source stated, and a synthesis that locates the
+gap this paper addresses.
+\item An explicit evidence standard for recording a refusal---liveness in the
+same window, a signed positive control on the same link, a recorded wire
+version, an \emph{a priori} model prediction, and repetition---and an argument
+for each element from the literature, and a fault-injection ablation showing that
+it catches two silences a timeout rule records as refusals (Section~\ref{sec:method}).
+\item An independent pre-merge validation of pull request~\#34780 in
+software-in-the-loop (SITL) and on the Linux HAL, with the full observation
+record and an honest accounting of which observations discriminate between
+builds (Section~\ref{sec:results}).
+\item A state oracle that observes a refusal through a change of state read back
+over a signed link rather than through silence, and with it the measured finding that
+on the current \code{master} the channel-0 exemption permits replacement of the
+signing key by a peer that does not hold it---which makes recovery and takeover one
+capability (Section~\ref{sec:state}).
+\item A census of all 469 ArduPilot board definitions, generated with ArduPilot's
+own tooling, that locates channel~0 on every flight controller and in every
+documented Linux start-up command, extending the result from simulation to the
+boards users fly (Section~\ref{sec:census}).
+\item A residual-risk analysis of what the fix leaves open and the recoverability
+it trades away, grounded in the source at the current \code{master}
+(Section~\ref{sec:residual}).
+\item A breadth measurement showing that the exemption exposes the vehicle's whole
+read and enumerate surface over an unsigned link---parameters, mission, logs and a
+MAVLink FTP filesystem listing---not only parameter reads (Section~\ref{sec:breadth}),
+and an operator tool, \code{mavaudit verify}, that applies the same evidence standard to
+prove with the vehicle's own key whether a given link enforces signing
+(Section~\ref{sec:tool}).
+\end{enumerate}
+
+The headline result---that the pull request closes the exemption where it can be
+tested---was reported in one paragraph and one table of a companion
+preprint~\cite{p5_paper1}, and the measurements were posted to the pull request
+itself. We claim no new vulnerability: the issue was public before any of this
+work. This paper is the full account: the review, the method, the record and the
+analysis that a paragraph could not carry.
+
+%======================================================================
+\section{Background}
+\label{sec:background}
+
+\subsection{MAVLink~2 signing and acceptance}
+A signed MAVLink~2 frame carries a 13-byte trailer: an 8-bit link identifier, a
+48-bit timestamp in units of 10\,$\mu$s since 1~January~2015, and the 48-bit
+signature~\cite{mavlink_signing}. Receivers reject signed frames whose timestamp
+is not newer than the last one seen for the same (link, system, component) tuple,
+and the link timestamp must never be advanced by a wrongly signed frame. Keys are
+installed with the \ssig{} message, which ``should only ever be sent over a secure
+link'' such as USB or wired Ethernet~\cite{mavlink_signing}. The protocol offers no
+confidentiality, no key rotation, and no per-device identity: every holder of the
+shared key can sign as any system~\cite{px4_signing}. What it leaves open is the
+\emph{acceptance policy}: whether and when an unsigned frame is processed.
+
+\subsection{Channels, ports and the exemption}
+ArduPilot maps each serial port whose protocol is set to MAVLink to a MAVLink
+channel, in increasing port order. On most ChibiOS flight controllers SERIAL0 is
+the USB virtual COM port and therefore channel~0. On Linux boards, SERIAL0 is
+whatever the \code{--serial0} (or \code{-A}) argument names; the pull request's
+commit message notes that the documented Bebop and Disco start-up commands put the
+Wi-Fi UDP link there, that SERIAL0 is a UART on a few ChibiOS boards, and that
+setting \code{SERIAL0\_PROTOCOL} to anything other than MAVLink moves channel~0,
+and the exemption with it, to the next MAVLink port~\cite{p5_pr34780}. In SITL,
+SERIAL0 is TCP port 5760, which, as the pull request notes, the signing
+documentation treats as the stand-in for USB~\cite{p5_pr34780}.
+
+At \code{master} commit \code{7250f9d} (25~November~2026), the acceptance callback
+still accepts every frame on channel~0 unconditionally, and otherwise accepts only
+two message identifiers unsigned, \code{RADIO\_STATUS} and
+\code{RADIO}~\cite{ardupilot_master_7250f9d}.
+
+\subsection{The proposed fix}
+Pull request~\#34780 consists of four commits~\cite{p5_pr34780}: (i)~a new
+\code{UARTDriver::is\_usb()} in the HAL, \emph{false} by default; (ii)~a ChibiOS
+implementation that returns the hardware-definition USB flag; (iii)~a SITL
+implementation that reports SERIAL0 as USB, so that the documented
+``5760 behaves like USB'' workflow does not change; and (iv)~the change to the
+callback, which now exempts channel~0 only when its port reports \code{is\_usb()}.
+The Linux HAL implements nothing, so on Linux no port is USB and no port is
+exempt. Each commit message carries a co-author trailer naming a language-model
+assistant; we return to this in Section~\ref{sec:discussion}.
+
+Figure~\ref{fig:channels} shows where the exemption lands before and after the
+change, in the three situations that matter.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\scriptsize, node distance=2mm,
+  port/.style={draw, rounded corners=1pt, minimum width=14mm, minimum height=4.2mm, inner sep=1pt},
+  ex/.style={port, fill=black!80, text=white},
+  ok/.style={port, fill=black!8}]
+\node[anchor=west] at (-0.2,2.55) {\textbf{(a) ChibiOS, SERIAL0 = USB}};
+\node[ex] (a0) at (0.6,2.05) {USB\,=\,ch0};
+\node[ok, right=of a0] (a1) {radio\,=\,ch1};
+\node[anchor=west] at (3.6,2.05) {master: USB exempt};
+\node[anchor=west] at (3.6,1.75) {PR: USB exempt (unchanged)};
+\node[anchor=west] at (-0.2,1.3) {\textbf{(b) SERIAL0 not MAVLink (SITL E/F)}};
+\node[ok] (b0) at (0.6,0.8) {SER0 off};
+\node[ex, right=of b0] (b1) {SER1\,=\,ch0};
+\node[anchor=west] at (3.6,0.8) {master: SER1 exempt};
+\node[anchor=west] at (3.6,0.5) {PR: nothing exempt};
+\node[anchor=west] at (-0.2,0.05) {\textbf{(c) Linux HAL (Bebop-style)}};
+\node[ex] (c0) at (0.6,-0.45) {UDP\,=\,ch0};
+\node[ok, right=of c0] (c1) {TCP\,=\,ch1};
+\node[anchor=west] at (3.6,-0.45) {master: UDP exempt};
+\node[anchor=west] at (3.6,-0.75) {PR: nothing exempt};
+\end{tikzpicture}
+\caption{Where the unsigned-acceptance exemption lands. Dark: the port that
+\code{master} treats as exempt. Case (a) is the design intent; (b) and (c) are the
+cases reported in issue~\#34489 and exercised in this paper.}
+\label{fig:channels}
+\end{figure}
+
+%======================================================================
+\section{Literature Review}
+\label{sec:review}
+
+\subsection{Review method}
+\label{sec:review-method}
+
+\paragraph{Questions} The review serves RQ1 and is organised around five
+literature questions. \emph{LQ1}: what is known about the security of the MAVLink
+command link, and where does signing sit in it? \emph{LQ2}: how have researchers
+proposed to strengthen the link, and what attacks target signing as deployed?
+\emph{LQ3}: what happens, in MAVLink and in comparable protocols, when an optional
+security feature is implemented differently by conforming implementations?
+\emph{LQ4}: what does the literature say about trusted channels, recovery paths and
+first-use trust? \emph{LQ5}: how are security fixes validated, and how can a test
+establish that a system refused something?
+
+\paragraph{Sources and search} We searched OpenAlex and Crossref (which together
+index the IEEE, ACM, Elsevier, Springer and Wiley venues relevant here), the USENIX
+proceedings pages, and arXiv, with the strings listed in
+Appendix~\ref{app:search}, and followed references backwards from the surveys
+found. Primary project sources---the MAVLink specification, ArduPilot and PX4
+documentation, issue and pull-request records, and the ArduPilot source at a
+stated commit---were read directly. The cut-off is 25~November~2026. The search
+builds on two earlier, separately recorded reviews by the same author, whose
+verified bibliography it reuses~\cite{brighouse_lab}.
+
+\paragraph{Inclusion} We included peer-reviewed papers, theses, standards and
+project records that address one of LQ1--LQ5, and preprints or artifacts only
+where they are the sole source on a point, labelled as such. We excluded work on
+physical-layer attacks (jamming, GPS spoofing) except where it attacks the
+signing mechanism itself, and work on authentication schemes for drone swarms
+or Internet-of-Drones architectures that does not touch the MAVLink command
+path.
+
+\paragraph{Evidential basis} A one-person review cannot read every source in
+full, and it should say which it did not. Table~\ref{tab:basis} records, for each
+source used in an argument, whether the claim we draw from it rests on the full
+text, on the abstract and bibliographic record, or on an artifact description.
+This is a structured narrative review, not a systematic review in the PRISMA
+sense: the search was not exhaustive, screening was done by one person, and no
+quality score was assigned.
+
+\begin{table}[t]
+\caption{Evidential basis of the sources the review relies on. F: full text or
+primary record read; A: claim drawn from the abstract and bibliographic record
+only; R: artifact or repository description only; M: bibliographic record only, cited for existence; P: preprint, not peer reviewed.}
+\label{tab:basis}
+\centering\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\columnwidth}{@{}>{\raggedright\arraybackslash}X c@{}}
+\toprule
+Source(s) & Basis \\
+\midrule
+MAVLink spec, ArduPilot/PX4 docs and commits, issue and PR records, ArduPilot source~\cite{mavlink_signing,ardupilot_signing,px4_signing,px4_hardening,ardupilot_issue34489,p5_pr34780,ardupilot_master_7250f9d,ardupilot_signing_commit,ardupilot_mavlink2_default,px4_signing_pr,px4_pr26894,px4_v118} & F \\
+Companion preprints~\cite{p5_paper1,p5_paper2,p5_paper3,brighouse2026score} & F \\
+Foundational MAVLink analyses and surveys~\cite{marty2014,kwon2018,allouch2019,nassi2021,hamza2024,yaacoub2020,mekdad2023} & F/A$^{\dagger}$ \\
+Recent MAVLink hardening and attacks~\cite{lee2025signing,tufekci2024aead,thahsin2025aes,merabet2025emavlink,du2024hijack,colton2026timestamp} & A \\
+Control-aware and fuzzing work~\cite{kim2019rvfuzzer,kim2021pgfuzz,ding2023ares,nambiar2026dronefuzz,konapalli2026re} & A \\
+\cite{benchellal2026} & A, P \\
+SignSeam artifact~\cite{kutlu2026signseam} & R \\
+Formal MAVLink analyses~\cite{wray2025pave,mak2025evtol,amorim2025datum} & A$^{\dagger}$ \\
+TLS/SSH implementation studies~\cite{georgiev2012,fahl2012,brubaker2014,beurdouche2015,deruiter2015,fiterau2017ssh} & A \\
+Design principles, recovery, first use, USB~\cite{saltzer1975,bonneau2012,wendlandt2008,tian2018usb} & A \\
+Patch validation, review, reproducibility~\cite{li2017patches,mu2018,thompson2017,bosu2014,bacchelli2013,imtiaz2022} & A \\
+AI-assisted code~\cite{pearce2022,perry2023,hasan2026silent} & A \\
+Oracles, MBT, regression~\cite{barr2015oracle,utting2012,yoo2012} & A \\
+Vacuous negation controls~\cite{mishra2026guardscope} & A, P \\
+Simulation and testing of autopilots~\cite{aliane2024,timperley2018,purandare2023,afzal2020,wright2021} & A \\
+Protocol state fuzzing, RFC-directed testing~\cite{fiterau2020dtls,chen2018rfc,zhang2024protofuzz} & A \\
+Device pairing, misconfiguration~\cite{fomichev2017,kainda2009,sethi2019,dietrich2018} & A \\
+Security review, patch delay~\cite{paul2021,braz2022,dissanayake2022} & A \\
+\cite{felderer2015secreg} & M \\
+Agentic pull requests~\cite{li2026aidev,watanabe2026,ehsani2026} & A \\
+\cite{siddiq2026agentic} & A, P \\
+Metamorphic testing, flaky tests~\cite{segura2016,chen2018mt,habchi2022} & A \\
+\bottomrule
+\end{tabularx}\\[2pt]
+\raggedright\scriptsize $^{\dagger}$As characterised in the author's earlier verified reviews~\cite{brighouse_lab}.
+\end{table}
+
+\subsection{LQ1: The MAVLink command link as an attack surface}
+The security problem of MAVLink was stated early and has not changed in kind.
+Marty's 2014 thesis demonstrated attacks on the confidentiality, integrity and
+availability of an unprotected MAVLink link between ArduPilot and its ground
+stations, and proposed measuring the cost of protection in latency, power and
+exploit success~\cite{marty2014}. Kwon et al.\ showed empirically that the same
+weakness can interrupt a mission in progress~\cite{kwon2018}, and it became the
+canonical citation for the availability consequences of an unauthenticated
+command channel. Surveys of drone security converge on the point from different
+directions: Nassi et al.\ systematise the security and privacy of commercial
+drones~\cite{nassi2021}, Yaacoub et al.\ and Mekdad et al.\ catalogue attacks and
+countermeasures across the drone stack~\cite{yaacoub2020,mekdad2023}, and Hamza et
+al.\ give the most MAVLink-specific recent survey of threats and
+countermeasures~\cite{hamza2024}. The vulnerability databases record the protocol
+weaknesses formally: cleartext transmission, absent authentication in MAVLink~1,
+and a downgrade path from version~2 to version~1~\cite{nvd_cve20201028x}, and in
+2026 a CISA advisory for PX4 whose remediation is to enable signing on all
+non-USB links~\cite{cisa_icsa2609002}.
+
+A second strand shows why authentication matters even for a well-behaved
+autopilot. Control-guided and policy-guided fuzzing found large numbers of
+input-validation and logic bugs reachable through legitimate MAVLink
+inputs~\cite{kim2019rvfuzzer,kim2021pgfuzz}; Ares shows that physics-aware
+manipulation of controller variables remains possible despite memory
+isolation~\cite{ding2023ares}; DroneFuzz extends grammar-based MAVLink fuzzing to
+peripheral subsystems such as gimbals and proximity sensors~\cite{nambiar2026dronefuzz};
+and a reverse-engineering study of ArduPilot, followed by a 2026 preprint
+validated on a Pixhawk, shows that short sequences of \emph{well-formed} MAVLink
+commands that change controller and estimator parameters can drive a vehicle into
+an unsafe state~\cite{konapalli2026re,benchellal2026}. The common lesson is that
+on MAVLink the authority to send a parameter write is the authority to crash the
+aircraft. Authentication does not make those commands safe; it decides who may
+send them. Any exemption from authentication therefore inherits the full reach
+of the command set.
+
+A third strand concerns how these autopilots are tested, which matters for what
+a simulation-based study can claim. A survey of open-source autopilots notes that
+both ArduPilot and PX4 ship software-in-the-loop and hardware-in-the-loop
+simulation as standard tooling~\cite{aliane2024}. Timperley et al., studying bugs
+fixed in ArduPilot's history, found to their surprise that the majority manifest
+under simple conditions easily reproduced in software simulation, while system
+configuration and the form of the input play an important role in triggering
+them~\cite{timperley2018}; misconfiguration is a recognised failure source in
+small uncrewed aircraft in its own right~\cite{purandare2023}. Practitioners
+nonetheless report real-world complexity and component integration as the main
+obstacles to testing robotic systems~\cite{afzal2020}, and the firmware re-hosting
+literature catalogues the fidelity questions any emulated platform
+raises~\cite{wright2021}. Read together, these suggest that a defect which is a
+function of configuration rather than of physics---as the channel-0 exemption
+is---is a good candidate for simulation, provided the claims stop where the
+emulated platform stops.
+
+The defence the threat literature calls for has a short and uneven history in the
+two dominant stacks. ArduPilot implemented MAVLink~2 signing in January~2016 and
+shipped it that year~\cite{ardupilot_signing_commit}; MAVLink~2 became the default
+on its telemetry ports only in 2020~\cite{ardupilot_mavlink2_default}, and signing
+has never been on by default~\cite{p5_paper2}. PX4 had no signing in a stable
+release until the v1.18 line~\cite{px4_signing_pr,px4_v118}, where a breaking
+change aligned it with the specification~\cite{px4_pr26894}. Signing in deployed
+open-source aircraft is therefore both recent and opt-in, which is why the precise
+conditions under which an opted-in aircraft still accepts unsigned frames matter.
+
+\emph{What LQ1 leaves open.} These works establish the threat and assume, rather
+than measure, the state of the deployed defence. None examines the acceptance
+policy of a specific stack or the conditions under which a deployed signing
+configuration still accepts unsigned commands.
+
+\subsection{LQ2: Hardening proposals and attacks on signing as deployed}
+Most of the MAVLink security literature proposes stronger cryptography. MAVSec
+added encryption to ArduPilot and compared AES, RC4 and ChaCha20~\cite{allouch2019};
+later work evaluated authenticated encryption with associated data inside the
+payload, finding ChaCha20-Poly1305 fastest and AES-OCB3 least CPU-intensive on
+their platform~\cite{tufekci2024aead}; integrated AES-CTR on a flying testbed with
+minimal overhead~\cite{thahsin2025aes}; offloaded cryptography to co-processors in
+an extended protocol, eMAVLink~\cite{merabet2025emavlink}; and compared MACs and
+digital signatures in the signature field of PX4~\cite{lee2025signing}. A
+lightweight bespoke cipher has also been proposed~\cite{dixit2025}. Formal work has
+verified MAVLink~2 in ProVerif and validated it over the air on PX4
+hardware~\cite{wray2025pave}, analysed it symbolically for eVTOL
+settings~\cite{mak2025evtol}, and used refined multiparty session types to enforce
+safe message sequences~\cite{amorim2025datum}.
+
+A smaller strand attacks the signing that is actually deployed. Du et al.\ report
+design weaknesses in the MAVLink~2 MAC and sequence handling, and implementation
+loopholes in Mission Planner's key update and in ArduPilot's handling of invalid
+timestamps, enough to inject messages in a controlled testbed~\cite{du2024hijack}.
+Colton et al.\ present an attack that manipulates GPS-derived time to defeat the
+timestamp rule without knowledge of the key, evaluated in simulation, in the loop
+and on hardware~\cite{colton2026timestamp}. Both attack the \emph{signed} path.
+
+\emph{What LQ2 leaves open.} Proposals replace or extend the mechanism; attacks
+defeat it from the inside. Neither strand asks the prior question that decides
+whether either matters on a given link: whether that link is subject to the
+mechanism at all. A link exempt from signing gains nothing from a better cipher
+and loses nothing to a timestamp attack.
+
+\subsection{LQ3: Divergent implementations of an optional security feature}
+The MAVLink literature has only recently turned to this question. Our earlier work
+gave a parameterised acceptance semantics in which the stacks' differences become
+policy parameters, measured those parameters in SITL, and showed that ArduPilot's
+channel-0 exemption follows the index rather than the
+transport~\cite{p5_paper1,p5_paper3}; a longitudinal companion traced how the
+defaults evolved~\cite{p5_paper2}. Independently, the SignSeam artifact, deposited
+in September~2026, describes the same structural point---that enforcement is per
+channel and per message type, so ``two conforming implementations need not leave
+the same surface''---and supplies a source-level profiler of each stack's
+unsigned-acceptance surface together with SITL campaigns against PX4 and
+ArduPilot~\cite{kutlu2026signseam}. We have read only the artifact description,
+not the manuscript it accompanies, and we compare with it no further than that.
+
+The mature analogue is TLS, where a decade of work shows that the gap between a
+cryptographic protocol and its acceptance logic is where failures live. Georgiev
+et al.\ found certificate validation ``completely broken'' in many non-browser
+applications and libraries, and traced the cause to APIs that present developers
+with a confusing array of settings~\cite{georgiev2012}; Fahl et al.\ found 8.0\%
+of 13,500 Android apps potentially vulnerable and mounted man-in-the-middle
+attacks against 41 of 100 audited by hand~\cite{fahl2012}. Brubaker et al.\ used
+\emph{differential testing}---a disagreement between implementations is itself
+an oracle---to find 208 discrepancies in certificate validation across TLS
+libraries~\cite{brubaker2014}. Beurdouche et al.\ showed that state-machine bugs in
+TLS arise from incorrect compositions of individually correct state machines, the
+FREAK flaw among them~\cite{beurdouche2015}; de Ruiter and Poll inferred the state
+machines of TLS implementations by protocol state fuzzing and found each
+implementation's machine distinct enough to fingerprint it~\cite{deruiter2015};
+Fiterău-Broştean et al.\ combined model learning with model checking for SSH,
+finding the stated security properties satisfied but several violations of the
+standard~\cite{fiterau2017ssh}, and later learned state machines for thirteen
+DTLS implementations, where the unreliable, connectionless UDP transport forces
+design choices that TCP-based TLS does not, finding four serious vulnerabilities
+including a full client-authentication bypass and considerable differences
+between implementations~\cite{fiterau2020dtls}. Chen et al.\ directed differential
+testing by rules extracted automatically from the RFCs, so that test inputs target
+the points where a standard constrains behaviour~\cite{chen2018rfc}; a 2024 survey
+systematises the wider field of protocol fuzzing and its particular difficulty with
+stateful implementations~\cite{zhang2024protofuzz}. Jackson et al.\ automated the analysis of subtle attacks on protocols that use
+signatures, where the protocol is sound only under assumptions about the
+signature scheme that implementations need not meet~\cite{jackson2019seemslegit}.
+
+\emph{What LQ3 leaves open.} The TLS work supplies methods---differential testing,
+state-machine inference, model-based conformance---but the objects it studies are
+handshakes and certificates, and its validation targets are released libraries.
+The MAVLink work identifies the divergence. Neither addresses the step between:
+checking, before release, whether a proposed change to an acceptance policy has
+the effect intended across the configurations that matter.
+
+\subsection{LQ4: Trusted channels, recovery and first use}
+Saltzer and Schroeder's design principles---among them fail-safe defaults,
+complete mediation and psychological acceptability---already contain the tension
+that a USB exemption resolves~\cite{saltzer1975}. Complete mediation argues that
+every frame should be checked; psychological acceptability argues that a user who
+has lost a key must still be able to recover the aircraft. Bonneau et al.'s
+framework for comparing authentication schemes makes the same point empirically:
+no scheme delivers every usability, deployability and security benefit, and
+recovery is among the benefits most often traded~\cite{bonneau2012}. The MAVLink
+specification resolves the tension by naming ``secure channels'' that may be
+exempt~\cite{mavlink_signing}; ArduPilot narrows them to USB~\cite{ardupilot_signing};
+PX4 takes the other branch and enforces signing on every link including USB, so
+that a lost key is recovered physically, by removing the SD card or
+reflashing~\cite{px4_signing,px4_hardening}.
+
+The premise of a USB exemption is physical locality: whoever is on the cable is
+holding the aircraft. The USB literature cautions that the ecosystem is
+``trust-by-default'' and that many attacks exploit exactly that
+trust~\cite{tian2018usb}; on an aircraft the premise is stronger, since a USB
+port is rarely reachable in flight, but it is a premise, not a property. A second
+premise concerns first use. MAVLink key provisioning is trust-on-first-use: a
+vehicle with no key accepts \ssig{} from whoever sends it first. Wendlandt et
+al.\ describe the popularity of trust-on-first-use in SSH and in HTTPS with
+self-signed certificates and its exposure at the moment of first
+contact~\cite{wendlandt2008}; our earlier model makes the same exposure explicit
+for MAVLink~\cite{p5_paper3}. The secure device-pairing literature generalises the
+problem: Fomichev et al.\ systematise pairing schemes and show that they are hard
+to compare precisely because each makes different assumptions about its
+out-of-band channel and its adversary~\cite{fomichev2017}; Kainda et al.\ found
+that pairing methods relying on people to operate the out-of-band channel often
+fail in practice~\cite{kainda2009}; and Sethi et al.\ showed that because pairing
+devices lack prior identifiers, they are identified by the user's physical access,
+which leaves most pairing protocols open to misbinding~\cite{sethi2019}. A USB
+cable used to install a MAVLink key is exactly such an out-of-band channel, and the
+exemption is its standing assumption. Configuration is the other recurring
+failure: operators interviewed by Dietrich et al.\ described security incidents
+as enabled less by complex attacks than by simple misconfigurations such as
+authentication not being required~\cite{dietrich2018}. In the ROS ecosystem, transport security has
+likewise been added as an opt-in layer with its own provisioning
+burden~\cite{breiling2017ros,mayoralvilches2022sros2}, and the secure-by-default
+literature argues that opt-in protections are routinely left
+off~\cite{ruohonen2025sok}.
+
+\emph{What LQ4 leaves open.} The principles and the trade-off are well understood
+in the abstract. What is missing is a concrete account, for a given fix, of which
+exemption is narrowed, which remains by design, and what recovery path is lost.
+
+\subsection{LQ5: Validating security fixes, and evidence of a refusal}
+Empirical work on security patches is sobering. Li and Paxson studied more than
+4,000 fixes for over 3,000 vulnerabilities in 682 projects: security patches are
+smaller than other bug fixes, yet nearly 5\% negatively affected the software and
+7\% failed to completely remedy the vulnerability~\cite{li2017patches}. Security
+releases in open-source package ecosystems typically follow the fix within days,
+but a quarter arrive 20~days or more after it~\cite{imtiaz2022}. Reproducing a reported
+vulnerability from its report is often hard because reports omit the information
+needed, and analysts fall back on manual debugging and guesswork~\cite{mu2018}.
+Code review helps: coverage is associated with fewer security
+bugs~\cite{thompson2017}, review can catch common vulnerability types, and the
+probability of a vulnerable change rises with its size~\cite{bosu2014}. But security defects still escape review: in a case-control study of Chromium~OS,
+review attributes such as the time spent and the breadth of the change separated
+reviews that caught security defects from those that missed
+them~\cite{paul2021}, and developers report that they do not focus on security
+during review unless prompted and lack the training to do so~\cite{braz2022}.
+Review is chiefly about understanding a change~\cite{bacchelli2013}; it is not
+execution. Even after a fix exists, coordination delays dominate the time to
+apply it~\cite{dissanayake2022}, and security regression testing has been
+classified as a discipline of its own~\cite{felderer2015secreg}.
+
+AI-assisted authorship sharpens the case for execution. Pearce et al.\ found
+roughly 40\% of 1,689 programs completed by an AI pair programmer in
+security-relevant scenarios to be vulnerable~\cite{pearce2022}; in a user study,
+Perry et al.\ found that participants with an AI assistant wrote less secure code
+and were more confident that it was secure~\cite{perry2023}; and AI-generated pull
+requests that arrive without discussion are now numerous enough to study as a
+class~\cite{hasan2026silent}. The AIDev dataset aggregates 932,791 agent-authored
+pull requests across 116,211 repositories~\cite{li2026aidev}. In a study of 567
+pull requests made with one agentic coding tool, 83.8\% were eventually merged and
+54.9\% of those without further modification~\cite{watanabe2026}; among
+agent-authored pull requests, bug-fix tasks have among the lowest merge rates and
+rejected ones tend to be larger and to fail continuous
+integration~\cite{ehsani2026}; and security-related agentic pull requests, about
+4\% of the total, see lower merge rates and longer review than
+others~\cite{siddiq2026agentic}. None of this says that an AI-assisted patch is wrong;
+it says that a reviewer's confidence is not evidence and that independent
+execution is.
+
+Execution raises the oracle problem: deciding whether observed behaviour is
+correct~\cite{barr2015oracle}. Model-based testing addresses it by deriving
+expected outcomes from a model of the system~\cite{utting2012}; metamorphic
+testing sidesteps it by checking a relation between the outputs of related
+inputs rather than any single output~\cite{segura2016,chen2018mt}; and regression
+testing exists to give confidence that a change does not harm existing
+behaviour~\cite{yoo2012}. For a refusal the problem has a specific form that we
+found treated directly in only one place. Mishra and Khulbe show, for an added
+command-rejection guard in PX4, that tests built by negating the guard's condition
+execute identical instructions before and after the patch and are therefore
+vacuous for checking the guard's scope; they propose ``exterior invariance
+controls'' that must keep their behaviour across the patch~\cite{mishra2026guardscope}.
+Their concern is the scope of a guard; ours is whether a silence is a refusal.
+The flaky-test literature explains why the distinction matters in practice:
+non-determinism arising from the testing infrastructure and from interactions
+between components produces false alerts that erode trust in a test
+suite~\cite{habchi2022}, and a timeout is exactly such an infrastructure-dependent
+outcome. The
+two are complementary, and both say that a negative test needs a positive
+companion.
+
+\subsection{Synthesis: a layered view and the gap}
+\label{sec:gap}
+The five questions describe one system at four layers, shown in
+Fig.~\ref{fig:layers}. At the bottom is the \emph{mechanism}: the signature and
+its timestamp rule, where LQ2's proposals and attacks live. Above it is the
+\emph{acceptance policy}: the rules under which an unsigned frame is still
+processed, which the specification delegates and where LQ3 finds divergence and
+LQ4 explains the exemptions. Above that is the \emph{configuration}: how physical
+ports map onto the indices the policy refers to, which is where issue~\#34489
+arose. At the top is the \emph{evidence} that a given configuration of a given
+build behaves as intended, which is LQ5's concern. The literature is densest at
+the bottom layer and thinnest at the top, and the defect studied here is a
+mismatch between the second and third layers that can only be confirmed fixed at
+the fourth.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\scriptsize,
+  lay/.style={draw, minimum width=0.9\columnwidth, minimum height=6.5mm, align=center, inner sep=2pt}]
+\node[lay, fill=black!4] (ev) at (0,2.25) {\textbf{Evidence}: did this build, in this configuration, refuse? \quad (LQ5)};
+\node[lay, fill=black!10] (cf) at (0,1.5) {\textbf{Configuration}: which port is channel~0? \quad (issue \#34489)};
+\node[lay, fill=black!18] (po) at (0,0.75) {\textbf{Acceptance policy}: which unsigned frames are processed? \quad (LQ3, LQ4)};
+\node[lay, fill=black!28] (me) at (0,0) {\textbf{Mechanism}: signature, timestamp, key \quad (LQ2)};
+\draw[-{Latex[length=1.5mm]}, thick] ([xshift=-4mm]me.west) -- node[left, rotate=90, anchor=south, yshift=1mm] {less studied} ([xshift=-4mm]ev.west);
+\end{tikzpicture}
+\caption{A layered view of an authenticated command link. LQ1 motivates all four
+layers; the review finds the literature densest at the bottom. The channel-0 defect
+is a mismatch between the policy and configuration layers, confirmed fixed only at
+the evidence layer.}
+\label{fig:layers}
+\end{figure}
+
+Table~\ref{tab:gap} draws the strands together. LQ1 and LQ2 establish that the
+command link must be authenticated and that the authenticated path can itself be
+attacked, but assume that a link configured for signing is subject to it. LQ3
+shows---for TLS over a decade, for MAVLink only recently---that the acceptance
+logic around an optional mechanism is where implementations diverge. LQ4 explains
+why exemptions exist and what they trade. LQ5 shows that fixes fail often enough
+to need independent checking, and that negative test results need positive
+controls to mean anything.
+
+What none of these strands provides is the combination this paper needs: an
+\emph{a priori}, model-derived prediction of what a proposed acceptance-policy fix
+should change, an evidence standard under which the predicted refusals are
+observed rather than inferred from silence, execution of both builds in the
+configurations where the defect manifests, and an account of what remains open
+afterwards. The rest of the paper supplies that combination for one fix.
+
+\begin{table*}[t]
+\caption{Synthesis of the review: what each body of work establishes and what it leaves to this paper.}
+\label{tab:gap}
+\centering\footnotesize
+\begin{tabularx}{\textwidth}{@{}p{3.0cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+Body of work & Establishes & Leaves open \\
+\midrule
+LQ1 MAVLink threat~\cite{marty2014,kwon2018,nassi2021,hamza2024,kim2019rvfuzzer,benchellal2026} &
+Unauthenticated MAVLink allows interception, injection and mission disruption; well-formed commands alone can crash a vehicle. &
+Whether a link configured for signing is in fact subject to it. \\
+LQ2 Hardening and attacks on signing~\cite{allouch2019,tufekci2024aead,wray2025pave,du2024hijack,colton2026timestamp} &
+Stronger cryptography is feasible on autopilots; deployed signing has exploitable timestamp and key-update weaknesses. &
+The acceptance policy that decides which links the mechanism covers. \\
+LQ3 Divergent implementations~\cite{p5_paper1,p5_paper3,kutlu2026signseam,georgiev2012,brubaker2014,beurdouche2015,deruiter2015} &
+Acceptance logic around an optional mechanism diverges between conforming implementations; differential and model-based testing expose it. &
+Pre-release validation of a change to that logic, across the configurations where the defect appears. \\
+LQ4 Trusted channels and recovery~\cite{saltzer1975,bonneau2012,wendlandt2008,tian2018usb,px4_signing} &
+Exemptions trade complete mediation for recoverability; physical locality and first use are premises, not properties. &
+For a concrete fix: what is narrowed, what remains, what recovery is lost. \\
+LQ5 Patch validation and oracles~\cite{li2017patches,mu2018,thompson2017,barr2015oracle,mishra2026guardscope} &
+Security fixes fail measurably often; review is not execution; negative tests need positive controls. &
+An evidence standard for observing a refusal in a protocol implementation. \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+%======================================================================
+\section{Threat Model and Claims}
+\label{sec:threat}
+The adversary is a peer on a MAVLink link that does not hold the signing key: a
+station on the same Wi-Fi network as a Linux-based aircraft, or a transmitter on
+the frequency of a telemetry radio. It can send arbitrary well-formed MAVLink~2
+or MAVLink~1 frames and observe replies. Its goal is to have an unsigned command
+processed on a vehicle whose operator has enabled signing. We do not consider an
+adversary with physical access to the USB port, with the key, or able to attack
+the signed path itself (Section~\ref{sec:review}, LQ2).
+
+Our claims are limited accordingly. We claim that, in the configurations tested,
+the master build processes an unsigned read on channel~0 when channel~0 is not
+the documented USB stand-in, and that the patched build refuses it; that both
+builds refuse unsigned reads on other channels and answer signed reads on all
+channels; and that both builds keep the documented SITL behaviour on SERIAL0. The main campaign uses a read-only request (\prr) as the probe. A second campaign
+(Section~\ref{sec:state}) sends writes and key changes to a disarmed simulated
+vehicle on the ground and observes their effect; no command that moves the vehicle
+was sent in either.
+
+%======================================================================
+\section{Method}
+\label{sec:method}
+
+\subsection{Builds}
+We built ArduPilot \code{master} at commit \code{9d7be65} (19~November~2026) twice:
+unmodified, and with the four pull-request commits applied on top (head
+\code{3527020}; local commit \code{0769ceb} after \code{git am}; for the re-test on
+\code{7250f9d} the same four commits give local commit \code{bb93b1b}). Both were built for
+SITL (\code{--board sitl}) and for the generic Linux board (\code{--board linux}),
+Copter only, with gcc and no local changes. The Linux builds ran on an x86-64
+host. As of 25~November~2026 the pull-request head was unchanged at \code{3527020}
+and \code{master} (\code{7250f9d}) did not contain the change, so the tested patch
+is the one still under review.
+
+\subsection{Configurations}
+SITL can exercise the fix only where channel~0 is \emph{not} SERIAL0, because the
+pull request makes SERIAL0 the SITL stand-in for USB. We therefore ran four SITL
+configurations: SERIAL0 as MAVLink over TCP (A) and over UDP (B), which must
+behave identically on both builds; and SERIAL0 switched off with
+\code{SERIAL0\_PROTOCOL=-1}, so that channel~0 becomes SERIAL1 over TCP (E) or UDP
+(F). The Linux HAL exercises the case the issue was opened for: SERIAL0 over UDP,
+as on the Bebop (L1), and over TCP (L2), with SERIAL1 as channel~1.
+Table~\ref{tab:configs} lists them.
+
+\begin{table}[t]
+\caption{Configurations. Channel~1 is the next MAVLink port in each case.}
+\label{tab:configs}
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llll@{}}
+\toprule
+ & Platform & SERIAL0 & channel~0 \\
+\midrule
+A & SITL & MAVLink, TCP 5760 & SERIAL0 \\
+B & SITL & MAVLink, UDP & SERIAL0 \\
+E & SITL & off (\code{-1}) & SERIAL1, TCP \\
+F & SITL & off (\code{-1}) & SERIAL1, UDP \\
+L1 & Linux HAL & MAVLink, UDP & SERIAL0 \\
+L2 & Linux HAL & MAVLink, TCP & SERIAL0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Procedure}
+For each build and configuration the harness starts the vehicle from a wiped
+state (the SITL EEPROM image, or the Linux state directory holding parameters and
+key), then: (1)~sends one unsigned \prr{} on each of channels~0 and~1 before any
+key exists; (2)~installs a key with \ssig{} over channel~0; (3)~sends an unsigned
+and then a signed \prr{} on each channel. That is six cases per build and
+configuration. Each campaign was run twice with the same builds.
+
+\subsection{The refusal evidence standard}
+\label{sec:standard}
+A case is recorded as \emph{accepted} when the matching \code{PARAM\_VALUE} reply
+arrives within the window (5\,s). It is recorded as \emph{rejected} only when all
+of the following hold; otherwise it is \emph{inconclusive}:
+\begin{enumerate}
+\item[\textbf{E1}] \emph{Liveness.} At least one \code{HEARTBEAT} from the vehicle
+arrived on the same connection during the same window. Heartbeats are broadcast
+and allow-listed in both stacks, so they arrive whether or not the probe was
+accepted; their presence separates a silent policy from a dead link.
+\item[\textbf{E2}] \emph{Signed positive control.} Immediately afterwards, a
+correctly signed \prr{} on the same link was answered. A policy that refuses the
+unsigned frame must answer this one; if it does not, the link, the key or the
+probe is implicated and the case says nothing about the policy.
+\item[\textbf{E3}] \emph{Measured wire version.} The first byte of the frame
+actually sent (0xFD or 0xFE) is recorded, not inferred from the configuration,
+because the probing library silently upgrades a connection to MAVLink~2 once it
+receives a version-2 frame.
+\item[\textbf{E4}] \emph{A priori prediction.} Before execution, each case has a
+prediction from a formal policy model of the build under test~\cite{p5_paper3}:
+\code{master} trusts channel~0; the patched build trusts channel~0 only when it is
+SERIAL0 in SITL, and trusts no channel on Linux. Agreement is computed per case.
+\item[\textbf{E5}] \emph{Repetition.} The campaign is repeated and the verdicts
+of the two runs compared case by case. On a deterministic simulator this tests the
+repeatability of the harness and builds, not independent replication.
+\end{enumerate}
+E1 and E2 answer the oracle problem for a refusal~\cite{barr2015oracle}: E1 rules
+out the dead link and E2 rules out the broken probe, in the same spirit as the
+exterior controls of~\cite{mishra2026guardscope}. E3 was added after an earlier
+campaign labelled the wire version from the configuration rather than the
+frame~\cite{brighouse_lab}. E4 makes the test model-based~\cite{utting2012} and
+guards against reading the expected answer into an ambiguous result. E5 is the
+minimum for a claim of repeatability~\cite{mu2018}. In the main campaign the standard reclassified nothing: every
+negative met E1 and E2, so a timeout-only rule would have produced the same
+verdicts. To show that this is because the data were clean and not because the
+standard is inert, we ran a small fault-injection ablation (Table~\ref{tab:ablation};
+\code{scripts/p5\_ablation.py}, \code{results/p5-ablation}). On configuration~E,
+keyed, we compared three rules on the same observation: \emph{timeout} (no reply means
+rejected), \emph{E1} (no reply and a heartbeat in the window), and \emph{E1+E2} (as E1,
+and the signed control answered). On \code{master}, which accepts the unsigned read, we
+injected two silences that are not refusals: F1 paused the simulator process for the
+whole window, and F2 addressed the read to a system that does not exist, with the
+control using the same wrong addressing, as a faulty harness would. Over two identical
+runs, the timeout rule recorded both as refusals; E1 caught F1 but not F2; E1+E2
+recorded both as inconclusive, while the genuine refusal on the patched build passed all
+three. Earlier campaigns of ours that recorded timeouts as refusals would have
+misclassified both faults~\cite{brighouse_lab}.
+
+\begin{table}[t]
+\caption{Ablation: verdicts of three rules on the same observation (configuration~E,
+keyed; two runs, identical).}
+\label{tab:ablation}
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}llccc@{}}
+\toprule
+Case (build) & Truth & timeout & E1 & E1+E2 \\
+\midrule
+Unsigned read (\code{master}) & accepted & acc. & acc. & acc. \\
+Unsigned read (PR) & refusal & rej. & rej. & rej. \\
+F1 paused vehicle (\code{master}) & not a refusal & \textbf{rej.} & inc. & inc. \\
+F2 misaddressed probe (\code{master}) & not a refusal & \textbf{rej.} & \textbf{rej.} & inc. \\
+\bottomrule
+\end{tabular}
+\end{table} Configurations B and F also
+form a metamorphic pair in the sense of~\cite{chen2018mt}: the same UDP transport
+moves from SERIAL0 to the channel-0 position of SERIAL1, and the relation the fix
+must satisfy is that the verdict changes on the patched build only where the port
+ceases to be the USB stand-in.
+
+\subsection{Discriminating and non-discriminating cases}
+Not every case tests the fix. The two unkeyed cases per configuration are
+accepted by every build because no key exists; they confirm only that the probe
+works. Signed reads and channel-1 unsigned reads have the same prediction on both
+builds; they are regression checks~\cite{yoo2012}. Only the keyed unsigned read on
+channel~0 in configurations E, F, L1 and L2 has different predictions for the
+two builds. We report all cases but weigh only those as evidence about the fix.
+
+%======================================================================
+\section{Results}
+\label{sec:results}
+
+Table~\ref{tab:results} gives the keyed unsigned read on channel~0, which carries
+the result, and Fig.~\ref{fig:matrix} gives every case of the first run of each
+campaign.
+
+\begin{table}[t]
+\caption{Keyed vehicle, unsigned \prr{} on channel~0. Identical in both runs of
+each campaign. Channel~1 refused the same request in every configuration on both
+builds; signed reads were answered on every channel.}
+\label{tab:results}
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llll@{}}
+\toprule
+ & channel~0 & \code{master} & PR~\#34780 \\
+\midrule
+A & SERIAL0, TCP & answered & answered \\
+B & SERIAL0, UDP & answered & answered \\
+E & SERIAL1, TCP & \textbf{answered} & \textbf{rejected} \\
+F & SERIAL1, UDP & \textbf{answered} & \textbf{rejected} \\
+L1 & SERIAL0, UDP (Linux) & \textbf{answered} & \textbf{rejected} \\
+L2 & SERIAL0, TCP (Linux) & \textbf{answered} & \textbf{rejected} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_matrix.pdf}
+\caption{Every observation of the first run of each campaign (SITL above the line,
+Linux HAL below). acc: answered; rej: refused under the evidence standard of
+Section~\ref{sec:standard}. Outlined: the cases whose predictions differ between
+the two builds. The second run of each campaign is identical. Generated from the
+records by \code{make\_fig5.py}.}
+\label{fig:matrix}
+\end{figure}
+
+\paragraph{Agreement} Across both campaigns and both runs there are \NObs{}
+observations. All \NAgree{} agree with the prediction for their build, and
+\NInconc{} are inconclusive. The two runs of each campaign produced identical
+verdicts case by case.
+
+\paragraph{Refusals are observed} All \NRej{} rejections satisfy E1 and E2. During
+the refusal windows the vehicle sent between \HbSitlMin{} and \HbSitlMax{}
+heartbeats in SITL and between \HbLinMin{} and \HbLinMax{} on the Linux HAL, and
+in every case the signed control on the same link was answered. That the control
+was answered on channel~0 of the patched build also shows that key provisioning
+over channel~0 still works once channel~0 is no longer exempt.
+
+\paragraph{What discriminates} Of the \NObs{} observations, \NUnkeyed{} are
+unkeyed and \NDisc{} discriminate between builds; the rest are regression checks.
+The discriminating cases are the keyed unsigned reads on channel~0 in E, F, L1
+and L2, on two builds, in two runs. In all of them \code{master} answered and the
+patched build refused.
+
+\paragraph{Current master} The four commits apply without conflict to
+\code{master} at \code{7250f9d} (25~November~2026). Rebuilt there, the same SITL and
+Linux campaigns gave 48/48 and 24/24 agreement with no inconclusive case and the same
+pattern as Table~\ref{tab:results}, in one run each~\cite{brighouse_lab}. The result
+is therefore not an artefact of the older base commit.
+
+\paragraph{Answers} For RQ3: in every configuration where channel~0 is not the
+USB stand-in, \code{master} processes unsigned requests on channel~0 while a key
+is active, over TCP and over UDP, in SITL and on the Linux HAL; the patched build
+refuses them. In the configurations where channel~0 is the SITL stand-in for USB
+(A, B), both builds behave identically, as the pull request intends. Signed
+requests and other channels are unaffected. The fix does what it says where it
+can be exercised without flight hardware.
+
+\subsection{Breadth of the exemption}
+\label{sec:breadth}
+The read above is one request type. To measure how much of the vehicle an unsigned
+peer on the exempt channel can reach, we repeated it, keyed, in configuration~E for six
+read-only or enumerate request classes, under the same E1/E2 standard and over two
+runs (\code{scripts/p5\_surface.py}, \code{results/p5-surface}). We sent only requests
+that read or list state; none arms, changes mode, moves, writes a parameter, or sends
+\ssig{}, so this characterises reachability, not control. Table~\ref{tab:surface} gives
+the result on channel~0: on \code{master} every class is answered unsigned---parameter
+read and list, firmware and capabilities, the mission count, the log index, and a
+\code{FILE\_TRANSFER\_PROTOCOL} directory listing of the vehicle's filesystem; the
+patched build refuses all of them. Channel~1 refuses every class on both builds. The
+exemption is therefore not limited to parameter reads: it exposes the vehicle's
+read and enumerate surface, filesystem listing included, over an unsigned link.
+
+\begin{table}[t]
+\caption{Keyed vehicle, unsigned request by message class on channel~0
+(configuration~E), under E1/E2, two runs.}
+\label{tab:surface}
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Request class & \code{master} & PR~\#34780 \\
+\midrule
+\code{PARAM\_REQUEST\_READ} & answered & rejected \\
+\code{PARAM\_REQUEST\_LIST} & answered & rejected \\
+\code{REQUEST\_MESSAGE}(\code{AUTOPILOT\_VERSION}) & answered & rejected \\
+\code{MISSION\_REQUEST\_LIST} & answered & rejected \\
+\code{LOG\_REQUEST\_LIST} & answered & rejected\textsuperscript{a} \\
+FTP \code{ListDirectory("/")} & answered & rejected\textsuperscript{a} \\
+\bottomrule
+\multicolumn{3}{@{}p{0.95\columnwidth}@{}}{\scriptsize \textsuperscript{a}On the
+patched build some runs are inconclusive, not accepted: the slower log/FTP services did
+not answer the signed control within the window, so the case cannot be scored. No run on
+the patched build answered an unsigned request.}\\
+\end{tabular}
+\end{table}
+
+
+%======================================================================
+\section{Beyond Replies: A State Oracle}
+\label{sec:state}
+The read probe of Section~\ref{sec:method} still infers a refusal from a request
+that went unanswered, made trustworthy by controls. A stronger oracle needs no reply
+on the link under test at all: send a request that would \emph{change} something, and
+then read back, over a different and signed link, whether it did. A refusal is then an
+unchanged value observed directly, and acceptance a changed one. This is the
+model-and-state style of oracle the testing literature recommends where outputs are
+ambiguous~\cite{barr2015oracle,utting2012}, and it also tests the write path that
+the read probe could only argue for (Section~\ref{sec:threat}).
+
+\subsection{Experiments}
+All three run on \code{master} \code{7250f9d} with and without the pull request, in
+SITL configurations A (channel~0 is SERIAL0, the USB stand-in) and E (channel~0 is
+SERIAL1), and on the Linux HAL in configuration L1 (channel~0 is SERIAL0 over UDP).
+Each experiment starts from a fresh vehicle with wiped storage. The oracle is always a
+read of the relevant state over channel~1, signed with the key that should then be in
+force. Two keys are used: the operator's $K_o$ and a second key $K_x$ held by another
+party.
+\begin{itemize}
+\item[\textbf{W}] \emph{Write.} $K_o$ is installed over channel~0. An unsigned
+\code{PARAM\_SET} of a harmless parameter (\code{PILOT\_SPD\_UP}, the pilot's maximum
+climb rate, changed within its documented range of 0.5--5\,m/s on a disarmed vehicle)
+is sent on channel~0, then on channel~1; a \emph{signed} write on channel~0 is the
+positive control.
+\item[\textbf{K}] \emph{Key change.} With $K_o$ installed, an unsigned \ssig{}
+carrying $K_x$ is sent on channel~1 and then on channel~0. The oracle is which key a
+signed read on channel~1 is answered under.
+\item[\textbf{R}] \emph{First use.} On an unkeyed vehicle, $K_x$ is installed by an
+unsigned \ssig{} on channel~0. A peer without $K_x$ then tries an unsigned read on each
+channel and tries to install $K_o$ by an unsigned \ssig{} on channel~0.
+\end{itemize}
+Each platform was run twice; every recorded outcome was identical between runs.
+
+\begin{table*}[t]
+\caption{State-oracle outcomes on \code{master} \code{7250f9d} without / with
+PR~\#34780. Identical in two runs per platform. Channel~1 refused the unsigned write
+and the unsigned key change on every build; the signed write on channel~0 was applied
+on every build.}
+\label{tab:state}
+\centering\footnotesize
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+ & \shortstack{A (SITL)\\ch0 = SERIAL0, USB stand-in} & \shortstack{E (SITL)\\ch0 = SERIAL1} & \shortstack{L1 (Linux HAL)\\ch0 = SERIAL0 over UDP} \\
+\midrule
+Unsigned write on ch0 applied & yes / yes & \textbf{yes / no} & \textbf{yes / no} \\
+Unsigned \ssig{} on ch0 replaces key & yes / yes & \textbf{yes / no} & \textbf{yes / no} \\
+First contact installs a key & yes / yes & yes / yes & yes / yes \\
+Keyless peer can re-key afterwards & yes / yes & \textbf{yes / no} & \textbf{yes / no} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Findings}
+Table~\ref{tab:state} gives the outcomes.
+
+\paragraph{Writes behave as reads} Wherever the read probe found channel~0 exempt, an
+unsigned write there changed the parameter; wherever it found channel~0 refusing, the
+value was unchanged while the signed control on the same channel took effect. The
+construct gap of the read probe---that reads and writes might be treated
+differently---is closed for this message type.
+
+\paragraph{On master the exemption permits key replacement} ArduPilot's handler for
+\ssig{} refuses only when the vehicle is armed; it does not ask whether the request
+itself was signed~\cite{ardupilot_master_7250f9d}, because acceptance has already been
+decided at parse time. On \code{master}, therefore, an unsigned \ssig{} that arrives on
+channel~0 is processed even when a key is active. We observed exactly that in E and
+L1: a peer that did not hold $K_o$ replaced it with $K_x$ over channel~0, after which
+reads signed with $K_o$ were no longer answered on channel~1 and reads signed with
+$K_x$ were. In the Bebop-style Linux arrangement that peer need only be on the
+aircraft's Wi-Fi network. The consequence is not merely that unsigned commands are
+accepted on one link: the legitimate operator is locked out of \emph{every} signed
+link until the key is reset. With the pull request, the same request on the same port
+left $K_o$ in force.
+
+\paragraph{Recovery and takeover are one capability} Experiment~R makes the trade-off
+of R6 (Section~\ref{sec:open}) concrete. On \code{master}, after another party has installed $K_x$ at first
+contact, a keyless peer on channel~0 can still read, and can install a key of its own:
+that is the recovery path the documentation promises for USB, and on a network port it
+is equally a takeover path. With the pull request, on E and L1 neither is possible; a
+key installed at first contact stays in force against every network peer, the
+legitimate owner included. In configuration A, where channel~0 is the USB stand-in,
+both builds keep the capability, as designed. Because peers without the key are
+indistinguishable to the vehicle, no acceptance policy that distinguishes them only
+by the port they arrive on can let one of them recover through that port without
+letting every other one take over through it (other mechanisms, such as a boot-time
+window or a physical reset, are outside this specification); the fix
+chooses to grant neither on any port that is not physically local.
+
+\paragraph{First contact is unchanged} On every build and configuration, an unsigned
+\ssig{} on an unkeyed vehicle installed a key. The fix narrows the steady state, not
+the moment of first use (R3).
+
+%======================================================================
+\section{Beyond the Simulator: A Census of Real Boards}
+\label{sec:census}
+SITL and the Linux HAL cannot show what the fix does on flight controllers (R4, Section~\ref{sec:open}). We
+cannot fly every board, but every ArduPilot flight-controller board is defined by a
+public hardware-definition file, and ArduPilot's own generator turns that file into
+the header compiled into the board's firmware~\cite{ardupilot_hwdef_7250f9d}. The
+pull request's ChibiOS implementation of \code{is\_usb()} returns one field of that
+generated configuration, which the generator sets to true exactly for on-the-go USB
+(OTG) entries. Running the generator over every definition therefore tells us, for
+each real board, which port is channel~0 at default settings and whether the fix
+would treat it as USB---without hardware, and from the same code path the firmware
+uses.
+
+\paragraph{Method} For each of the 469 directories with a hardware definition at
+\code{7250f9d}, the generator was run with the board's own default parameter file;
+for each serial port we recorded the device, its default protocol (from the
+definition, the board defaults, or ArduPilot's built-in defaults, in that order of
+precedence), and whether it is USB. Channel~0 is the lowest-indexed port whose
+default protocol is MAVLink. As a build-level check, one board whose channel~0 is a
+UART (\code{skyviper-journey}) was compiled with the pull request applied, and its
+generated configuration marks that port non-USB. The census reflects defaults: a
+user who reassigns ports changes the answer, which is the point of the second
+count below.
+
+\begin{table}[t]
+\caption{Channel~0 at default settings across ArduPilot's ChibiOS board definitions
+at \code{7250f9d}.}
+\label{tab:census}
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lr@{}}
+\toprule
+Board definitions & 469 \\
+\quad CAN peripherals (AP\_Periph), not vehicles & 110 \\
+\quad IO co-processors (no MAVLink port)\textsuperscript{a} & 7 \\
+\quad \textbf{Flight controllers} & \textbf{352} \\
+\midrule
+Channel~0 is USB (exempt on both builds) & 347 \\
+Channel~0 is a UART (exempt on \code{master} only) & 5 \\
+\midrule
+\multicolumn{2}{@{}l}{\emph{If SERIAL0 is not MAVLink on the 347, channel~0 moves to:}} \\
+\quad a UART (exempt on \code{master} only) & 298 \\
+\quad a second USB port & 5 \\
+\quad no port & 44 \\
+\bottomrule
+\multicolumn{2}{@{}p{0.95\columnwidth}@{}}{\scriptsize \textsuperscript{a}The one
+definition without a serial order (\code{sw-nav-f405}) is an AP\_Periph board and is
+counted among the 110.}\\
+\end{tabular}
+\end{table}
+
+\paragraph{Findings} Table~\ref{tab:census} gives the counts. At defaults, 347 of 352
+flight-controller definitions put USB on channel~0: there the fix changes nothing,
+and the exemption keeps its intended meaning. The remaining five put a UART on
+channel~0: three definitions label it a debug port, one (\code{Here4FC}) gives it no
+label, and the fifth is an evaluation board. None of the five has a USB port in its serial order, so
+with the fix they have no exempt port at all. The larger effect is conditional: on
+298 of the 347 USB boards, a user who sets SERIAL0 to another protocol moves
+channel~0 onto a UART---usually SERIAL1, which ArduPilot conventionally assigns to the
+first telemetry radio---which \code{master} then exempts
+and the fix does not. That is configuration~E of Section~\ref{sec:method}, and the
+census shows it is not an artefact of the simulator but the conditional port layout of most boards (298 of 352).
+
+\paragraph{Linux boards} The Linux HAL defines 27 board subtypes and does not
+implement \code{is\_usb()}, so with the fix none has an exempt port. Every start-up
+command in ArduPilot's public documentation that sets SERIAL0 places a network or
+wireless link there: UDP broadcast on the Bebop and Bebop~2 (three pages) and on
+Qualcomm Snapdragon Flight, UDP on the BeagleBone Blue and the PocketBeagle~2, a
+Bluetooth serial bridge in an alternative BeagleBone Blue example, and a commented TCP
+example in the generic init-script page~\cite{ardupilot_wiki_ab8cc33}. On Linux, the
+channel-0 exemption on \code{master} is therefore not an edge case of configuration:
+it is what the documentation tells users to do.
+
+%======================================================================
+\section{What the Fix Leaves Open}
+\label{sec:open}
+\label{sec:residual}
+A fix is defined as much by what it does not change. We list the residual
+exemptions and costs, each grounded in the source at \code{7250f9d} or in the
+pull request.
+
+\paragraph{R1: USB remains exempt, by design} On ChibiOS boards whose USB port is
+channel~0, nothing changes. The exemption still rests on physical
+locality~\cite{tian2018usb}. Whether that is acceptable is a product decision
+that the specification permits~\cite{mavlink_signing}; PX4 decided
+otherwise~\cite{px4_signing}. The fix makes the documentation true; it does not
+make USB authenticated. The specification also names local wired Ethernet as a
+possible secure channel; the fix grants nothing to Ethernet, which on Linux boards
+is the conservative reading.
+
+\paragraph{R2: The radio allow-list} \code{RADIO\_STATUS} and \code{RADIO} are
+still accepted unsigned on every link~\cite{ardupilot_master_7250f9d}, as the
+specification suggests for telemetry radios~\cite{mavlink_signing}. These
+messages feed link-quality logic rather than commands, but they are
+unauthenticated input on every link, and we did not test them.
+
+\paragraph{R3: First-use provisioning} Before a key exists every link accepts
+unsigned frames, including \ssig{}~\cite{p5_paper1,p5_paper3}, and Experiment~R
+confirms it on both builds (Table~\ref{tab:state}). Whoever provisions
+first holds the vehicle; with the fix on a Linux board, the legitimate operator
+who was locked out by such a key has no unsigned port left from which to recover
+(R6). The fix narrows the steady state, not the first contact~\cite{wendlandt2008}.
+
+\paragraph{R4: ChibiOS boards with a UART on SERIAL0} The pull request's ChibiOS
+change returns the hardware-definition USB flag. The census of Section~\ref{sec:census}
+audits this from the hardware definitions: the flag is true exactly for USB (OTG)
+entries, five flight-controller definitions put a UART on channel~0 at defaults, and
+the fix correctly treats those UARTs as non-USB. What remains untested is runtime
+behaviour on the physical boards.
+
+\paragraph{R5: MAVLink~1 links} ArduPilot's documentation states that MAVLink~1
+ports are not protected by signing~\cite{ardupilot_signing}. An earlier campaign
+found a MAVLink~1 port on channel~1 refusing an unsigned MAVLink~1 read while a
+key was active (\code{results/ch0-configs} in~\cite{brighouse_lab}); the fix does not touch this path and we did not
+re-test it.
+
+\paragraph{R6: Recovery on Linux boards} With the patch, a Linux board has no
+exempt port at all. A lost or maliciously installed key must then be recovered by
+other means; the pull request's description, as we read it on 19~November, names
+per-channel signing options and a parameter reset. Experiment~R measured the other side
+of this: on \code{master} a keyless peer on channel~0 can re-key the vehicle, and with
+the patch it cannot (Section~\ref{sec:state}). This is a deliberate trade of
+recoverability for complete mediation~\cite{saltzer1975,bonneau2012}, and the right
+one for a link that is a Wi-Fi network, but it should be documented where users
+will see it. We did not test the parameter-reset and per-channel recovery routes.
+
+\paragraph{R7: The signed path} The fix changes which frames must be signed, not
+how signatures are checked. Attacks on timestamps and key update
+(LQ2)~\cite{du2024hijack,colton2026timestamp} are unaffected.
+
+%======================================================================
+\section{Discussion}
+\label{sec:discussion}
+
+\paragraph{An operator check}
+\label{sec:tool}
+The same standard answers a question an operator has about their own vehicle: does this
+link actually reject unsigned traffic? We added a \code{verify} mode to the lab's
+open-source auditor, \code{mavaudit}: given the vehicle's signing key, it sends an
+unsigned read, then a read signed with that key, on one connection, and reports
+\emph{enforced} only when the unsigned read is unanswered while the vehicle is live
+(E1) and the signed read is answered (E2); \emph{exposed} when the unsigned read is
+answered; and \emph{inconclusive} otherwise, never a pass. It is read-only---it never
+writes a parameter or sends \ssig{}---and where it finds a link exposed it names, without
+performing it, that the same exemption reaches the broader surface of
+Section~\ref{sec:breadth} and the key-change path of Section~\ref{sec:state}. Against the
+two SITL builds it reports \emph{exposed} on \code{master} channel~0 and \emph{enforced}
+on the patched build. This turns the paper's method into a check an operator can run
+before trusting a signing configuration, rather than a result they have to take on faith.
+
+\paragraph{The evidence standard generalises} E1--E5 are not specific to MAVLink.
+Any protocol whose security property is a refusal---a firewall rule, an
+authorisation check, a rejected certificate---faces the same ambiguity between a
+policy that refused and a system that did not answer. The two controls that remove
+the ambiguity are cheap when the protocol has a broadcast liveness signal and an
+authenticated way to ask the same question; MAVLink has both. Where a protocol
+lacks a liveness signal, the positive control alone carries the weight, and the
+claim should be weaker accordingly.
+
+\paragraph{Pre-merge validation as a contribution} The literature on security
+patches studies them after release~\cite{li2017patches,imtiaz2022}. Testing a fix
+while it is still under review is a different kind of contribution: it informs
+the merge decision rather than measuring its consequences, and it costs little
+when the measurement harness already exists. Two features made it useful here.
+The pull request's description, as we read it on 19~November, said its author
+had not been able to test the change on every platform; our tests added the Linux
+HAL case the issue was opened for. And the results were posted to the review thread with the scripts and raw records. Whether
+this changes the merge decision is not something we can measure; the pull request
+was still open on 25~November.
+
+\paragraph{AI-assisted patches} Each commit of the pull request names a
+language-model assistant as co-author. We do not treat that as evidence about
+correctness in either direction, and our results are that the patch behaves as
+described. We note it because the literature suggests that AI assistance can raise
+an author's confidence without raising security~\cite{perry2023}, and because AI
+pull requests are increasingly arriving without discussion~\cite{hasan2026silent}.
+Independent execution against an explicit evidence standard is a reviewer's
+answer to both, whoever or whatever wrote the patch.
+
+\paragraph{A regression test upstream} At \code{master} \code{7250f9d}, no file in ArduPilot's autotest suite
+(\code{Tools/autotest}) mentions signing, so there is no regression test of signing
+acceptance. The cases of Section~\ref{sec:method} map directly onto one:
+with a key set over SERIAL0, unsigned reads answered on SERIAL0 and refused on
+SERIAL1 and SERIAL2; signed reads answered on SERIAL1; and, after setting
+\code{SERIAL0\_PROTOCOL=-1}, unsigned reads refused on the new channel~0. Such a
+test should pass on the patched build and fail on \code{master} at the last step;
+the key must be cleared afterwards so that it does not persist into later tests. We
+have specified this test but have not yet executed it, and claim nothing for it
+here.
+
+\paragraph{Regulatory relevance} The EU Cyber Resilience Act requires products to
+be made available with a secure-by-default configuration and to have their
+vulnerabilities addressed through security updates~\cite{cra2024}. A fix like this
+one is exactly such an update for integrators who build on ArduPilot, and the
+evidence standard above is the kind of record that can be attached to it. We do
+not claim that it constitutes conformity evidence.
+
+%======================================================================
+\section{Threats to Validity}
+\label{sec:threats}
+\paragraph{Internal} The prediction model was written by the same author as the
+harness. A shared misunderstanding would make them agree for the wrong reason. Two
+things mitigate this: the policies were written from the source of the acceptance
+callback and from the pull request's diff, and were in place before the runs, and its key prediction (the master
+exemption follows the index) was confirmed earlier by moving the same transport
+between channels~\cite{p5_paper1}. The Linux vehicle runs in its
+configuration-error loop, without sensors. That loop keeps servicing MAVLink, and
+the signing decision is taken at parse time in the MAVLink library, before
+vehicle-state logic, so we believe the acceptance path is the same as in flight;
+but no healthy Linux vehicle was tested.
+
+\paragraph{Construct} The read probe is extended to six read-only message classes in
+Section~\ref{sec:breadth}, and the state oracle to one parameter write and to key
+changes (Section~\ref{sec:state});
+commands that act on the vehicle (arming, mode changes, movement) remain untested. A refusal is defined operationally (E1--E5); it says that
+the request was not answered by a live vehicle that answers the signed form,
+not that the frame was discarded at a particular line of code.
+
+\paragraph{External} One commit of \code{master}, Copter only, SITL and the generic
+Linux board on x86-64, not a Bebop or Disco image. ChibiOS boards are covered by the
+census of board definitions and one cross-compilation (Section~\ref{sec:census}), not
+by execution on hardware. The simulation literature supports configuration-triggered
+defects as reproducible in SITL~\cite{timperley2018} but also warns that
+emulated platforms differ from hardware in ways that are not always
+visible~\cite{wright2021}.
+
+\paragraph{Statistical} The discriminating evidence is \NDisc{} observations: four
+configurations, two builds, two runs. This is a deterministic system and the runs
+were identical, so the question is not sampling error but coverage, which the
+previous paragraph states. The two runs test the determinism of the harness rather
+than independent replication; a third run of the discriminating configurations with a
+different set of serial slots and TCP/UDP ports gave 24/24 agreement and no inconclusive
+case (\code{results/p5-indep}), so the verdict does not depend on the particular ports.
+
+\paragraph{Scope beyond ArduPilot} The exemption measured here is ArduPilot's. PX4
+documents that once a key is provisioned, signing is enforced on all links including
+USB~\cite{px4_hardening}, so it has no channel-0 read exemption of this form; the
+first-use provisioning risk (R3) is shared. We did not run a PX4 build for this paper.
+
+\paragraph{Reporting} While preparing this paper we found that the README of the
+Linux campaign reported 10 to 17 heartbeats during refusal windows; the records
+show 10 to 27. The figures in this paper are computed from the records by a
+committed script, and the README has since been corrected.
+
+%======================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+The MAVLink literature has proposed better cryptography and attacked the
+cryptography that is deployed, and the patch literature has measured fixes after
+they ship. Between them sits a smaller, practical question: when a project
+proposes to change which frames must be authenticated, does the change do what it
+says, and how would anyone know? For ArduPilot pull request~\#34780 the answer, in
+every configuration that SITL and the Linux HAL can reach, is that it does: an
+unsigned request that the current code processes on channel~0 is refused by the
+patched code, observably and repeatably, while the SITL USB stand-in, signed traffic
+and other channels behave as before. A state oracle shows what is at stake: on the current code a peer without the key
+on a channel-0 network link can replace the key and keep the operator's signed traffic refused on every link until
+someone re-keys over channel~0, and the same capability is what a lawful owner would use
+to recover. In the non-USB configurations tested, the fix removes both. It leaves USB exempt by design, the radio allow-list and
+first-use provisioning untouched, and Linux boards without an unsigned recovery
+port. A census of every board definition carries the result beyond the simulator:
+USB is channel~0 on 347 of 352 flight controllers, and on Linux every documented
+start-up line that sets SERIAL0 puts a network link there. The evidence standard that makes the refusals count is
+the part we would most like to see reused.
+
+\section*{Availability and Ethics}
+Scripts, raw per-case records (with heartbeat counts and control outcomes), the
+policy model and the figure script are in the public repository~\cite{brighouse_lab}
+under \code{results/pr34780}, \code{results/linux-hal-ch0},
+\code{results/p5-rebase}, \code{results/p5-state-oracle},
+\code{results/p5-board-census}, \code{results/p5-ablation},
+\code{results/p5-surface}, \code{results/p5-indep}, \code{mavaudit} and
+\code{papers/paper5-prevalidation}. Only self-hosted simulators and a local Linux
+build were tested; no aircraft, radio or third-party system was involved. The state
+oracle changed one parameter within its documented range and the signing key of a
+disarmed simulated vehicle; nothing was commanded to move. The channel-0 exemption was public upstream before this work (issue \#34489, pull
+request \#34780). The
+key-replacement consequence of Section~\ref{sec:state} follows from public code and
+is removed by the fix under review.
+% TODO (Ian, before release): post the state-oracle result K on PR #34780 in your own
+% words, then replace this comment with a dated sentence, e.g.
+% "The key-replacement consequence was posted on the pull request on <date>."
+
+
+\bibliographystyle{IEEEtran}
+\bibliography{../common/refs,refs5}
+
+\appendices
+\section{Search Log}
+\label{app:search}
+\noindent Queries run on OpenAlex on 25~November~2026, with the number of records the
+index reported. In the first pass the first six were restricted to records
+published from 2023 onwards and the last two were not; the second pass, run the
+same evening to strengthen LQ1, LQ3, LQ4 and LQ5, had no date filter. The counts
+are for orientation only: they include much that is irrelevant, and screening was
+by title and abstract.
+
+\smallskip
+\noindent{\footnotesize
+\begin{tabularx}{\columnwidth}{@{}>{\raggedright\arraybackslash}X r@{}}
+\toprule
+Query & Records \\
+\midrule
+\textit{MAVLink signing} & 345 \\
+\textit{MAVLink authentication} & 265 \\
+\textit{MAVLink security} & 792 \\
+\textit{ArduPilot security vulnerability} & 251 \\
+\textit{PX4 security} & 870 \\
+\textit{drone command and control link authentication} & 2,642 \\
+\textit{divergent enforcement optional protocol security feature} & 2,919 \\
+\textit{independent validation of security patches before merge} & 19,600 \\
+\midrule
+\multicolumn{2}{@{}l}{\textit{Second pass, records with more than three citations:}} \\
+\textit{why security defects go unnoticed during code reviews} & 1,034 \\
+\textit{simulation detect robotics bugs early} & 3,622 \\
+\textit{DTLS state fuzzing implementations} & 207 \\
+\textit{metamorphic testing survey} & 27,805 \\
+\textit{secure device pairing comparative study} & 45,319 \\
+\textit{security misconfiguration system operators} & 2,594 \\
+\textit{agentic coding pull requests dataset GitHub} & 2,468 \\
+\bottomrule
+\end{tabularx}}
+
+\smallskip
+\noindent Further queries targeted specific works named in the surveys
+(protocol state fuzzing, composite state machines, certificate validation,
+the oracle problem, model-based testing, regression testing, code review and
+security, reproducibility of vulnerability reports, AI code assistants), and their
+results were verified against Crossref or the USENIX proceedings pages. For each
+MAVLink query the twelve records ranked most relevant were screened by title and
+abstract; the 2024--2026 works cited in LQ1 and LQ2 are those among them that
+address the command link or its authentication.
+
+\end{document}

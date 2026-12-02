@@ -1,0 +1,45 @@
+{
+ "ardupilot_rev": "7250f9d + PR #34780 (hwdef generator unchanged by the PR)",
+ "board_definitions": 469,
+ "ap_periph": 110,
+ "no_serial_order": 1,
+ "vehicle_definitions": 359,
+ "io_coprocessor_or_no_mavlink_port": [
+  "CubeRedSecondary-IO",
+  "iomcu",
+  "iomcu-dshot",
+  "iomcu-f103",
+  "iomcu-f103-8MHz-dshot",
+  "iomcu-f103-dshot",
+  "iomcu_f103_8MHz"
+ ],
+ "flight_controller_definitions": 352,
+ "ch0_is_usb_at_defaults": 347,
+ "ch0_is_uart_at_defaults": [
+  {
+   "board": "CubeRedSecondary",
+   "serial0": "UART8"
+  },
+  {
+   "board": "H757I_EVAL",
+   "serial0": "USART1"
+  },
+  {
+   "board": "Here4FC",
+   "serial0": "USART1"
+  },
+  {
+   "board": "skyviper-f412-rev1",
+   "serial0": "USART2"
+  },
+  {
+   "board": "skyviper-journey",
+   "serial0": "USART1"
+  }
+ ],
+ "if_SERIAL0_not_MAVLink_ch0_moves_to": {
+  "UART": 298,
+  "none": 44,
+  "USB (OTG2)": 5
+ }
+}

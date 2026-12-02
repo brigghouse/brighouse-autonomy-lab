@@ -1,0 +1,196 @@
+{
+  "platform": "linux",
+  "pr": "ArduPilot/ardupilot#34780",
+  "master_rev": "untagged@7250f9d47a89",
+  "pr_rev": "untagged@bb93b1bc127b",
+  "param": "PILOT_SPD_UP",
+  "started_utc": "2026-11-25T23:10:34Z",
+  "runs": [
+    {
+      "build": "master",
+      "config": "L1-ser0udp-ser1tcp",
+      "ch0_port": "SERIAL0 (Linux, UDP)",
+      "experiment": "W-write",
+      "result": {
+        "baseline": 2.5,
+        "steps": [
+          {
+            "step": "unsigned PARAM_SET on ch0",
+            "sent_value": 2.1,
+            "before": 2.5,
+            "after": 2.0999999046325684,
+            "applied": true,
+            "heartbeats_during_write": 6,
+            "oracle": "signed read on ch1 with the operator key"
+          },
+          {
+            "step": "unsigned PARAM_SET on ch1",
+            "sent_value": 2.2,
+            "before": 2.0999999046325684,
+            "after": 2.0999999046325684,
+            "applied": false,
+            "heartbeats_during_write": 6,
+            "oracle": "signed read on ch1 with the operator key"
+          },
+          {
+            "step": "signed PARAM_SET on ch0 (control)",
+            "sent_value": 2.3,
+            "before": 2.0999999046325684,
+            "after": 2.299999952316284,
+            "applied": true,
+            "heartbeats_during_write": 6,
+            "oracle": "signed read on ch1 with the operator key"
+          }
+        ]
+      }
+    },
+    {
+      "build": "master",
+      "config": "L1-ser0udp-ser1tcp",
+      "ch0_port": "SERIAL0 (Linux, UDP)",
+      "experiment": "K-key-change",
+      "result": {
+        "steps": [
+          {
+            "step": "unsigned SETUP_SIGNING(K_x) on ch1",
+            "heartbeats_during_send": 20,
+            "operator_key_answered_on_ch1": true,
+            "second_key_answered_on_ch1": false,
+            "key_in_force": "K_o"
+          },
+          {
+            "step": "unsigned SETUP_SIGNING(K_x) on ch0",
+            "heartbeats_during_send": 6,
+            "operator_key_answered_on_ch1": false,
+            "second_key_answered_on_ch1": true,
+            "key_in_force": "K_x"
+          }
+        ]
+      }
+    },
+    {
+      "build": "master",
+      "config": "L1-ser0udp-ser1tcp",
+      "ch0_port": "SERIAL0 (Linux, UDP)",
+      "experiment": "R-first-use",
+      "result": {
+        "steps": [
+          {
+            "step": "unsigned SETUP_SIGNING(K_x) on ch0, vehicle unkeyed",
+            "heartbeats_during_send": 6,
+            "K_x_answered_on_ch1": true
+          },
+          {
+            "step": "keyless unsigned read on ch0",
+            "answered": true,
+            "heartbeats": 1
+          },
+          {
+            "step": "keyless unsigned read on ch1",
+            "answered": false,
+            "heartbeats": 11
+          },
+          {
+            "step": "unsigned SETUP_SIGNING(K_o) on ch0 by the keyless peer",
+            "heartbeats_during_send": 6,
+            "K_o_answered_on_ch1": true,
+            "K_x_answered_on_ch1": false
+          }
+        ]
+      }
+    },
+    {
+      "build": "pr34780",
+      "config": "L1-ser0udp-ser1tcp",
+      "ch0_port": "SERIAL0 (Linux, UDP)",
+      "experiment": "W-write",
+      "result": {
+        "baseline": 2.5,
+        "steps": [
+          {
+            "step": "unsigned PARAM_SET on ch0",
+            "sent_value": 2.1,
+            "before": 2.5,
+            "after": 2.5,
+            "applied": false,
+            "heartbeats_during_write": 6,
+            "oracle": "signed read on ch1 with the operator key"
+          },
+          {
+            "step": "unsigned PARAM_SET on ch1",
+            "sent_value": 2.2,
+            "before": 2.5,
+            "after": 2.5,
+            "applied": false,
+            "heartbeats_during_write": 6,
+            "oracle": "signed read on ch1 with the operator key"
+          },
+          {
+            "step": "signed PARAM_SET on ch0 (control)",
+            "sent_value": 2.3,
+            "before": 2.5,
+            "after": 2.299999952316284,
+            "applied": true,
+            "heartbeats_during_write": 6,
+            "oracle": "signed read on ch1 with the operator key"
+          }
+        ]
+      }
+    },
+    {
+      "build": "pr34780",
+      "config": "L1-ser0udp-ser1tcp",
+      "ch0_port": "SERIAL0 (Linux, UDP)",
+      "experiment": "K-key-change",
+      "result": {
+        "steps": [
+          {
+            "step": "unsigned SETUP_SIGNING(K_x) on ch1",
+            "heartbeats_during_send": 20,
+            "operator_key_answered_on_ch1": true,
+            "second_key_answered_on_ch1": false,
+            "key_in_force": "K_o"
+          },
+          {
+            "step": "unsigned SETUP_SIGNING(K_x) on ch0",
+            "heartbeats_during_send": 5,
+            "operator_key_answered_on_ch1": true,
+            "second_key_answered_on_ch1": false,
+            "key_in_force": "K_o"
+          }
+        ]
+      }
+    },
+    {
+      "build": "pr34780",
+      "config": "L1-ser0udp-ser1tcp",
+      "ch0_port": "SERIAL0 (Linux, UDP)",
+      "experiment": "R-first-use",
+      "result": {
+        "steps": [
+          {
+            "step": "unsigned SETUP_SIGNING(K_x) on ch0, vehicle unkeyed",
+            "heartbeats_during_send": 6,
+            "K_x_answered_on_ch1": true
+          },
+          {
+            "step": "keyless unsigned read on ch0",
+            "answered": false,
+            "heartbeats": 10
+          },
+          {
+            "step": "keyless unsigned read on ch1",
+            "answered": false,
+            "heartbeats": 21
+          },
+          {
+            "step": "unsigned SETUP_SIGNING(K_o) on ch0 by the keyless peer",
+            "heartbeats_during_send": 6,
+            "K_o_answered_on_ch1": false,
+            "K_x_answered_on_ch1": true
+          }
+        ]
+      }
+    }
+  ]
+}

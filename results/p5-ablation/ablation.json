@@ -1,0 +1,122 @@
+{
+  "what": "refusal evidence standard ablation (paper 5)",
+  "config": "E",
+  "window_s": 5.0,
+  "master_rev": "untagged@7250f9d47a89",
+  "pr_rev": "untagged@bb93b1bc127b",
+  "started_utc": "2026-11-26T21:54:21Z",
+  "runs": [
+    {
+      "build": "master",
+      "scenario": "baseline-unsigned",
+      "truth": "accepted",
+      "answered": true,
+      "heartbeats": 0,
+      "control_answered": true,
+      "verdicts": {
+        "timeout": "accepted",
+        "E1": "accepted",
+        "E1+E2": "accepted"
+      },
+      "run": 1
+    },
+    {
+      "build": "master",
+      "scenario": "F1-frozen",
+      "truth": "not a refusal (vehicle paused)",
+      "answered": false,
+      "heartbeats": 0,
+      "control_answered": true,
+      "verdicts": {
+        "timeout": "rejected",
+        "E1": "inconclusive",
+        "E1+E2": "inconclusive"
+      },
+      "run": 1
+    },
+    {
+      "build": "master",
+      "scenario": "F2-misaddressed",
+      "truth": "not a refusal (probe misaddressed)",
+      "answered": false,
+      "heartbeats": 5,
+      "control_answered": false,
+      "verdicts": {
+        "timeout": "rejected",
+        "E1": "rejected",
+        "E1+E2": "inconclusive"
+      },
+      "run": 1
+    },
+    {
+      "build": "pr34780",
+      "scenario": "baseline-unsigned",
+      "truth": "refusal",
+      "answered": false,
+      "heartbeats": 5,
+      "control_answered": true,
+      "verdicts": {
+        "timeout": "rejected",
+        "E1": "rejected",
+        "E1+E2": "rejected"
+      },
+      "run": 1
+    },
+    {
+      "build": "master",
+      "scenario": "baseline-unsigned",
+      "truth": "accepted",
+      "answered": true,
+      "heartbeats": 0,
+      "control_answered": true,
+      "verdicts": {
+        "timeout": "accepted",
+        "E1": "accepted",
+        "E1+E2": "accepted"
+      },
+      "run": 2
+    },
+    {
+      "build": "master",
+      "scenario": "F1-frozen",
+      "truth": "not a refusal (vehicle paused)",
+      "answered": false,
+      "heartbeats": 0,
+      "control_answered": true,
+      "verdicts": {
+        "timeout": "rejected",
+        "E1": "inconclusive",
+        "E1+E2": "inconclusive"
+      },
+      "run": 2
+    },
+    {
+      "build": "master",
+      "scenario": "F2-misaddressed",
+      "truth": "not a refusal (probe misaddressed)",
+      "answered": false,
+      "heartbeats": 5,
+      "control_answered": false,
+      "verdicts": {
+        "timeout": "rejected",
+        "E1": "rejected",
+        "E1+E2": "inconclusive"
+      },
+      "run": 2
+    },
+    {
+      "build": "pr34780",
+      "scenario": "baseline-unsigned",
+      "truth": "refusal",
+      "answered": false,
+      "heartbeats": 5,
+      "control_answered": true,
+      "verdicts": {
+        "timeout": "rejected",
+        "E1": "rejected",
+        "E1+E2": "rejected"
+      },
+      "run": 2
+    }
+  ]
+}

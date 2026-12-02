@@ -172,3 +172,42 @@ def test_scope_serial_and_listen_addresses():
     assert check_peer("127.0.0.1") and check_peer("10.0.0.5") and check_peer(None)
     assert not check_peer("8.8.8.8")
     assert check_peer("8.8.8.8", authorized=True, scope_ref="ENG-1")
+
+
+# --- verify subcommand (state-oracle, read-only) -------------------------------
+
+def _run_verify(mode):
+    from mavaudit import verify
+    from mavaudit.sim.fake_vehicle import demo_key
+    port = free_port()
+    vehicle = FakeVehicle(port, mode=mode)
+    vehicle.start_background()
+    try:
+        obs = __import__("mavaudit.checks", fromlist=["Observer"]).Observer()
+        return verify.verify_link(f"udpin:127.0.0.1:{port}", demo_key(), 250, obs)
+    finally:
+        vehicle.stop()
+        time.sleep(0.1)
+
+
+def test_verify_exposed_on_signed_exempt_link():
+    v = _run_verify("signed-exempt")
+    assert v["verdict"] == "exposed"
+    assert v["unsigned_answered"] and v["signed_control_answered"]
+    assert {f.id for f in __import__("mavaudit.verify", fromlist=["findings_for"]).findings_for(v)} == {"MAV-010"}
+
+
+def test_verify_enforced_on_signed_link():
+    v = _run_verify("signed")
+    assert v["verdict"] == "enforced"
+    assert not v["unsigned_answered"] and v["signed_control_answered"]
+    assert v["heartbeats_in_window"] > 0
+
+
+def test_verify_requires_key():
+    from mavaudit import verify
+    with pytest.raises(ValueError):
+        verify.key_from_args(None, None)
+    assert len(verify.key_from_args(None, "x")) == 32
+    with pytest.raises(ValueError):
+        verify.key_from_args("ab", None)  # not 32 bytes

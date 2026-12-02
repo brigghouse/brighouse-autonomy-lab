@@ -69,7 +69,7 @@ Keyed vehicle, unsigned `PARAM_REQUEST_READ`:
   in each run (master: `ardupilot-4.7.2`, channel 0 trusted; PR:
   `ardupilot-pr34780-ch0-not-usb`, no trusted link), 0 inconclusive. Run 1 and run 2 are
   identical.
-- Every rejection is observed, not a timeout: 10 to 17 heartbeats arrived in the same
+- Every rejection is observed, not a timeout: 10 to 27 heartbeats arrived in the same
   window, and a correctly signed read on the same link was answered right after.
 
 ## What this means for a Linux-board user

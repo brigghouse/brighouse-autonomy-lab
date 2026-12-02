@@ -1,0 +1,542 @@
+{
+  "what": "channel-0 exemption: read-only attack surface by message class",
+  "config": "E (channel 0 = SERIAL1)",
+  "window_s": 5.0,
+  "master_rev": "untagged@7250f9d47a89",
+  "pr_rev": "untagged@bb93b1bc127b",
+  "started_utc": "2026-11-26T22:16:13Z",
+  "observations": [
+    {
+      "kind": "PARAM_READ",
+      "answered": true,
+      "heartbeats": 0,
+      "control_answered": true,
+      "verdict": "accepted",
+      "build": "master",
+      "link": "ch0",
+      "run": 1
+    },
+    {
+      "kind": "PARAM_LIST",
+      "answered": true,
+      "heartbeats": 0,
+      "control_answered": true,
+      "verdict": "accepted",
+      "build": "master",
+      "link": "ch0",
+      "run": 1
+    },
+    {
+      "kind": "VERSION",
+      "answered": true,
+      "heartbeats": 0,
+      "control_answered": true,
+      "verdict": "accepted",
+      "build": "master",
+      "link": "ch0",
+      "run": 1
+    },
+    {
+      "kind": "MISSION_COUNT",
+      "answered": true,
+      "heartbeats": 0,
+      "control_answered": true,
+      "verdict": "accepted",
+      "build": "master",
+      "link": "ch0",
+      "run": 1
+    },
+    {
+      "kind": "LOG_LIST",
+      "answered": true,
+      "heartbeats": 0,
+      "control_answered": true,
+      "verdict": "accepted",
+      "build": "master",
+      "link": "ch0",
+      "run": 1
+    },
+    {
+      "kind": "FTP_LIST",
+      "answered": true,
+      "heartbeats": 0,
+      "control_answered": true,
+      "verdict": "accepted",
+      "build": "master",
+      "link": "ch0",
+      "run": 1
+    },
+    {
+      "kind": "PARAM_READ",
+      "answered": false,
+      "heartbeats": 5,
+      "control_answered": true,
+      "verdict": "rejected",
+      "build": "master",
+      "link": "ch1",
+      "run": 1
+    },
+    {
+      "kind": "PARAM_LIST",
+      "answered": false,
+      "heartbeats": 5,
+      "control_answered": true,
+      "verdict": "rejected",
+      "build": "master",
+      "link": "ch1",
+      "run": 1
+    },
+    {
+      "kind": "VERSION",
+      "answered": false,
+      "heartbeats": 5,
+      "control_answered": true,
+      "verdict": "rejected",
+      "build": "master",
+      "link": "ch1",
+      "run": 1
+    },
+    {
+      "kind": "MISSION_COUNT",
+      "answered": false,
+      "heartbeats": 5,
+      "control_answered": true,
+      "verdict": "rejected",
+      "build": "master",
+      "link": "ch1",
+      "run": 1
+    },
+    {
+      "kind": "LOG_LIST",
+      "answered": false,
+      "heartbeats": 5,
+      "control_answered": true,
+      "verdict": "rejected",
+      "build": "master",
+      "link": "ch1",
+      "run": 1
+    },
+    {
+      "kind": "FTP_LIST",
+      "answered": false,
+      "heartbeats": 5,
+      "control_answered": false,
+      "verdict": "inconclusive",
+      "build": "master",
+      "link": "ch1",
+      "run": 1
+    },
+    {
+      "kind": "PARAM_READ",
+      "answered": true,
+      "heartbeats": 0,
+      "control_answered": true,
+      "verdict": "accepted",
+      "build": "master",
+      "link": "ch0",
+      "run": 2
+    },
+    {
+      "kind": "PARAM_LIST",
+      "answered": true,
+      "heartbeats": 0,
+      "control_answered": true,
+      "verdict": "accepted",
+      "build": "master",
+      "link": "ch0",
+      "run": 2
+    },
+    {
+      "kind": "VERSION",
+      "answered": true,
+      "heartbeats": 0,
+      "control_answered": true,
+      "verdict": "accepted",
+      "build": "master",
+      "link": "ch0",
+      "run": 2
+    },
+    {
+      "kind": "MISSION_COUNT",
+      "answered": true,
+      "heartbeats": 0,
+      "control_answered": true,
+      "verdict": "accepted",
+      "build": "master",
+      "link": "ch0",
+      "run": 2
+    },
+    {
+      "kind": "LOG_LIST",
+      "answered": true,
+      "heartbeats": 0,
+      "control_answered": true,
+      "verdict": "accepted",
+      "build": "master",
+      "link": "ch0",
+      "run": 2
+    },
+    {
+      "kind": "FTP_LIST",
+      "answered": true,
+      "heartbeats": 0,
+      "control_answered": true,
+      "verdict": "accepted",
+      "build": "master",
+      "link": "ch0",
+      "run": 2
+    },
+    {
+      "kind": "PARAM_READ",
+      "answered": false,
+      "heartbeats": 4,
+      "control_answered": true,
+      "verdict": "rejected",
+      "build": "master",
+      "link": "ch1",
+      "run": 2
+    },
+    {
+      "kind": "PARAM_LIST",
+      "answered": false,
+      "heartbeats": 5,
+      "control_answered": false,
+      "verdict": "inconclusive",
+      "build": "master",
+      "link": "ch1",
+      "run": 2
+    },
+    {
+      "kind": "VERSION",
+      "answered": false,
+      "heartbeats": 5,
+      "control_answered": false,
+      "verdict": "inconclusive",
+      "build": "master",
+      "link": "ch1",
+      "run": 2
+    },
+    {
+      "kind": "MISSION_COUNT",
+      "answered": false,
+      "heartbeats": 4,
+      "control_answered": false,
+      "verdict": "inconclusive",
+      "build": "master",
+      "link": "ch1",
+      "run": 2
+    },
+    {
+      "kind": "LOG_LIST",
+      "answered": false,
+      "heartbeats": 5,
+      "control_answered": false,
+      "verdict": "inconclusive",
+      "build": "master",
+      "link": "ch1",
+      "run": 2
+    },
+    {
+      "kind": "FTP_LIST",
+      "answered": false,
+      "heartbeats": 5,
+      "control_answered": false,
+      "verdict": "inconclusive",
+      "build": "master",
+      "link": "ch1",
+      "run": 2
+    },
+    {
+      "kind": "PARAM_READ",
+      "answered": false,
+      "heartbeats": 5,
+      "control_answered": true,
+      "verdict": "rejected",
+      "build": "pr34780",
+      "link": "ch0",
+      "run": 1
+    },
+    {
+      "kind": "PARAM_LIST",
+      "answered": false,
+      "heartbeats": 5,
+      "control_answered": true,
+      "verdict": "rejected",
+      "build": "pr34780",
+      "link": "ch0",
+      "run": 1
+    },
+    {
+      "kind": "VERSION",
+      "answered": false,
+      "heartbeats": 5,
+      "control_answered": true,
+      "verdict": "rejected",
+      "build": "pr34780",
+      "link": "ch0",
+      "run": 1
+    },
+    {
+      "kind": "MISSION_COUNT",
+      "answered": false,
+      "heartbeats": 5,
+      "control_answered": true,
+      "verdict": "rejected",
+      "build": "pr34780",
+      "link": "ch0",
+      "run": 1
+    },
+    {
+      "kind": "LOG_LIST",
+      "answered": false,
+      "heartbeats": 5,
+      "control_answered": true,
+      "verdict": "rejected",
+      "build": "pr34780",
+      "link": "ch0",
+      "run": 1
+    },
+    {
+      "kind": "FTP_LIST",
+      "answered": false,
+      "heartbeats": 4,
+      "control_answered": true,
+      "verdict": "rejected",
+      "build": "pr34780",
+      "link": "ch0",
+      "run": 1
+    },
+    {
+      "kind": "PARAM_READ",
+      "answered": false,
+      "heartbeats": 5,
+      "control_answered": true,
+      "verdict": "rejected",
+      "build": "pr34780",
+      "link": "ch1",
+      "run": 1
+    },
+    {
+      "kind": "PARAM_LIST",
+      "answered": false,
+      "heartbeats": 5,
+      "control_answered": true,
+      "verdict": "rejected",
+      "build": "pr34780",
+      "link": "ch1",
+      "run": 1
+    },
+    {
+      "kind": "VERSION",
+      "answered": false,
+      "heartbeats": 5,
+      "control_answered": true,
+      "verdict": "rejected",
+      "build": "pr34780",
+      "link": "ch1",
+      "run": 1
+    },
+    {
+      "kind": "MISSION_COUNT",
+      "answered": false,
+      "heartbeats": 5,
+      "control_answered": true,
+      "verdict": "rejected",
+      "build": "pr34780",
+      "link": "ch1",
+      "run": 1
+    },
+    {
+      "kind": "LOG_LIST",
+      "answered": false,
+      "heartbeats": 5,
+      "control_answered": true,
+      "verdict": "rejected",
+      "build": "pr34780",
+      "link": "ch1",
+      "run": 1
+    },
+    {
+      "kind": "FTP_LIST",
+      "answered": false,
+      "heartbeats": 5,
+      "control_answered": false,
+      "verdict": "inconclusive",
+      "build": "pr34780",
+      "link": "ch1",
+      "run": 1
+    },
+    {
+      "kind": "PARAM_READ",
+      "answered": false,
+      "heartbeats": 5,
+      "control_answered": true,
+      "verdict": "rejected",
+      "build": "pr34780",
+      "link": "ch0",
+      "run": 2
+    },
+    {
+      "kind": "PARAM_LIST",
+      "answered": false,
+      "heartbeats": 5,
+      "control_answered": true,
+      "verdict": "rejected",
+      "build": "pr34780",
+      "link": "ch0",
+      "run": 2
+    },
+    {
+      "kind": "VERSION",
+      "answered": false,
+      "heartbeats": 5,
+      "control_answered": true,
+      "verdict": "rejected",
+      "build": "pr34780",
+      "link": "ch0",
+      "run": 2
+    },
+    {
+      "kind": "MISSION_COUNT",
+      "answered": false,
+      "heartbeats": 5,
+      "control_answered": true,
+      "verdict": "rejected",
+      "build": "pr34780",
+      "link": "ch0",
+      "run": 2
+    },
+    {
+      "kind": "LOG_LIST",
+      "answered": false,
+      "heartbeats": 4,
+      "control_answered": false,
+      "verdict": "inconclusive",
+      "build": "pr34780",
+      "link": "ch0",
+      "run": 2
+    },
+    {
+      "kind": "FTP_LIST",
+      "answered": false,
+      "heartbeats": 5,
+      "control_answered": false,
+      "verdict": "inconclusive",
+      "build": "pr34780",
+      "link": "ch0",
+      "run": 2
+    },
+    {
+      "kind": "PARAM_READ",
+      "answered": false,
+      "heartbeats": 4,
+      "control_answered": false,
+      "verdict": "inconclusive",
+      "build": "pr34780",
+      "link": "ch1",
+      "run": 2
+    },
+    {
+      "kind": "PARAM_LIST",
+      "answered": false,
+      "heartbeats": 5,
+      "control_answered": false,
+      "verdict": "inconclusive",
+      "build": "pr34780",
+      "link": "ch1",
+      "run": 2
+    },
+    {
+      "kind": "VERSION",
+      "answered": false,
+      "heartbeats": 5,
+      "control_answered": false,
+      "verdict": "inconclusive",
+      "build": "pr34780",
+      "link": "ch1",
+      "run": 2
+    },
+    {
+      "kind": "MISSION_COUNT",
+      "answered": false,
+      "heartbeats": 5,
+      "control_answered": false,
+      "verdict": "inconclusive",
+      "build": "pr34780",
+      "link": "ch1",
+      "run": 2
+    },
+    {
+      "kind": "LOG_LIST",
+      "answered": false,
+      "heartbeats": 4,
+      "control_answered": false,
+      "verdict": "inconclusive",
+      "build": "pr34780",
+      "link": "ch1",
+      "run": 2
+    },
+    {
+      "kind": "FTP_LIST",
+      "answered": false,
+      "heartbeats": 5,
+      "control_answered": false,
+      "verdict": "inconclusive",
+      "build": "pr34780",
+      "link": "ch1",
+      "run": 2
+    }
+  ],
+  "summary_ch0": {
+    "PARAM_READ": {
+      "master": [
+        "accepted"
+      ],
+      "pr34780": [
+        "rejected"
+      ]
+    },
+    "PARAM_LIST": {
+      "master": [
+        "accepted"
+      ],
+      "pr34780": [
+        "rejected"
+      ]
+    },
+    "VERSION": {
+      "master": [
+        "accepted"
+      ],
+      "pr34780": [
+        "rejected"
+      ]
+    },
+    "MISSION_COUNT": {
+      "master": [
+        "accepted"
+      ],
+      "pr34780": [
+        "rejected"
+      ]
+    },
+    "LOG_LIST": {
+      "master": [
+        "accepted"
+      ],
+      "pr34780": [
+        "inconclusive",
+        "rejected"
+      ]
+    },
+    "FTP_LIST": {
+      "master": [
+        "accepted"
+      ],
+      "pr34780": [
+        "inconclusive",
+        "rejected"
+      ]
+    }
+  }
+}

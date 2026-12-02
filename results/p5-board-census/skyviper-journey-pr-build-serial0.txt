@@ -1,0 +1,3 @@
+#define HAL_USART1_CONFIG { (BaseSequentialStream*) &SD1, 1, false, STM32_USART1_RX_DMA_CO
+   HAL_USART1_CONFIG,\
+EXIT 0

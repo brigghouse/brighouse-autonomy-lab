@@ -157,7 +157,17 @@ def main(argv=None) -> int:
     s.add_argument("--out", help="Write <out>.json and <out>.md instead of printing")
     s.add_argument("--json", action="store_true", help="Print JSON instead of Markdown")
     s.add_argument("--fail-on", choices=list(SEVERITY_ORDER), help="Exit 3 if any finding is at or above this severity")
+    v = sub.add_parser("verify", help="Prove with the vehicle's key whether a link enforces signing (read-only)")
+    v.add_argument("--target", required=True, help="pymavlink connection string for the link to verify")
+    v.add_argument("--key-hex", help="32-byte signing key as 64 hex characters")
+    v.add_argument("--key-pass", help="passphrase; the key is its SHA-256 (lab/demo convenience)")
+    v.add_argument("--source-system", type=int, default=250, help="System ID used by mavaudit (default 250)")
+    v.add_argument("--authorized", action="store_true", help="Target is covered by written authorisation")
+    v.add_argument("--scope-ref", help="Engagement / authorisation reference")
     args = p.parse_args(argv)
+    if args.cmd == "verify":
+        from .verify import run as verify_run
+        return verify_run(args)
     return scan(args)
 
 

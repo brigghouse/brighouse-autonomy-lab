@@ -1504,9 +1504,16 @@ disarmed simulated vehicle; nothing was commanded to move. The channel-0 exempti
 request \#34780). The
 key-replacement consequence of Section~\ref{sec:state} follows from public code and
 is removed by the fix under review.
-% TODO (Ian, before release): post the state-oracle result K on PR #34780 in your own
-% words, then replace this comment with a dated sentence, e.g.
-% "The key-replacement consequence was posted on the pull request on <date>."
+It was reported to the project on
+3~December~2026, on the pull request, as ArduPilot's security policy
+asks~\cite{ardupilot_security_policy}: that policy directs reports to the public issue
+tracker, asks that the problem be confirmed to reproduce on current \code{master}, and
+asks that the use of an AI assistant be declared. The report declares that an AI
+assistant was used to write the test scripts and to help prepare the write-up. At the
+time of writing the pull request was open and unreviewed, so the behaviour described
+here is present in released code; we publish because the exemption was already public
+and the fix is already written, and a measurement that stays unpublished cannot help
+anyone decide whether to merge it.
 
 
 \bibliographystyle{IEEEtran}

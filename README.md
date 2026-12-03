@@ -68,18 +68,22 @@ own limits section:
 
 ## Research papers
 
-Four reproducible IEEE-format papers build on this data and model (see [papers/](papers/README.md)):
+Five reproducible IEEE-format papers build on this data and model (see [papers/](papers/README.md)):
 
 1. **Signed but Unprotected** — measurement + a formal acceptance model + a CRA conformance crosswalk. The model, derived from reading `GCS_Signing.cpp`, reproduces the ArduPilot ch0 "signed yet unprotected" behaviour that the SITL measurement then confirms. (That behaviour is tracked upstream as [ArduPilot#34489](https://github.com/ArduPilot/ardupilot/issues/34489) with fix PR [#34780](https://github.com/ArduPilot/ardupilot/pull/34780), unmerged as of Nov 2026; our contribution is the independent measurement, the formal model and the CRA mapping, not the discovery. `results/ch0-configs/` adds the discriminating runs: the exemption follows the channel *index*, not the transport — SERIAL0 over UDP still accepts unsigned commands, SERIAL1 over the same UDP does not; 23/23 observations match the model. `results/pr34780/` tests the proposed fix against master: where channel 0 is not SERIAL0, master answers unsigned reads on it and the PR rejects them, while the documented SITL workflow is unchanged; 48/48 cases in each of two identical runs. `results/linux-hal-ch0/` runs the Linux HAL itself, the case the issue was opened for: master accepts unsigned commands on a UDP SERIAL0, the PR rejects them; 24/24 per run.)
 2. **A Decade of Defaults** — a decade of version-control history, plus a *measured* posture matrix covering only the two releases that both build and run on a current toolchain. Signing was added to ArduPilot in 2016 and to PX4 in 2026 and never shipped on by default: the decade-long part of that is archaeology from version control, the measured part is n=2, and the paper says which is which.
 3. **Acceptance Semantics for MAVLink 2 Signing** — bounded symbolic analysis + model-based conformance testing; a liveness-constrained *greedy* search finds a two-edit repair for ArduPilot where PX4 1.18 takes one. Greedy is not proven minimal and the recorded alternatives include a single-edit path, so this is what the search found, not what is necessary.
 4. **Scoring Secure by Default** — a reproducible, CRA-grounded 0–100 metric that prices the ch0 pitfall numerically (50 vs 74) and states the bound plainly: a link configured as well as MAVLink 2 signing alone allows scores **82, grade B**, never higher. The last 18 points need out-of-band key provisioning (12) and link encryption (6), neither of which the protocol provides.
 
-All four are published as preprints on ResearchGate (CC BY 4.0, not peer reviewed):
-[10.13140/RG.2.2.20818.31689](https://doi.org/10.13140/RG.2.2.20818.31689) ·
-[10.13140/RG.2.2.27660.27529](https://doi.org/10.13140/RG.2.2.27660.27529) ·
-[10.13140/RG.2.2.20949.38885](https://doi.org/10.13140/RG.2.2.20949.38885) ·
-[10.13140/RG.2.2.34371.16164](https://doi.org/10.13140/RG.2.2.34371.16164).
+5. **Proving a Refusal** — states the evidence a claim of *refusal* should carry (liveness in the same window, a signed positive control on the same link, a measured wire version, an a priori model prediction, repetition), shows by fault injection that it catches two silences a timeout rule would score as refusals, and uses it to validate PR [#34780](https://github.com/ArduPilot/ardupilot/pull/34780) before merge, in SITL and on the Linux HAL. 336 observations, none inconclusive. A state oracle then reads back over a signed link whether a parameter or the key in force actually changed, which shows what the channel-0 exemption means on current master: a keyless peer on a channel-0 network link can replace the signing key, after which the operator's own signed traffic is refused until someone re-keys over channel 0 again. A census of all 469 board definitions bounds who is exposed. Reported to the project on the pull request; open and unmerged as of 3 December 2026.
+
+All five are archived on Zenodo with registered DOIs, and mirrored as preprints on
+ResearchGate (CC BY 4.0, not peer reviewed):
+[10.5281/zenodo.24791143](https://doi.org/10.5281/zenodo.24791143) ·
+[10.5281/zenodo.24791321](https://doi.org/10.5281/zenodo.24791321) ·
+[10.5281/zenodo.24791411](https://doi.org/10.5281/zenodo.24791411) ·
+[10.5281/zenodo.24791468](https://doi.org/10.5281/zenodo.24791468) ·
+[10.5281/zenodo.24791567](https://doi.org/10.5281/zenodo.24791567).
 
 What we claim is narrower than it first reads. The formal model and the model-based
 conformance tests are, as far as a documented search found, new for MAVLink signing (see

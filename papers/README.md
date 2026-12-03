@@ -2,16 +2,16 @@
 
 Five IEEEtran preprints, all reproducible from the data and models in this repository.
 Figures and data tables are regenerated from `results/` before each build, so the PDFs
-never drift from the measurements. Published as preprints on ResearchGate (CC BY 4.0);
+never drift from the measurements. Archived on Zenodo with registered DOIs and mirrored on ResearchGate (CC BY 4.0);
 none has been peer reviewed.
 
 | # | Directory | Title | DOI |
 |---|---|---|---|
-| 1 | [`paper1-signing/`](paper1-signing/) | *Signed but Unprotected: A Formal and Empirical Study of MAVLink 2 Message-Signing Defaults and Their Bearing on the EU Cyber Resilience Act* | [10.13140/RG.2.2.20818.31689](https://doi.org/10.13140/RG.2.2.20818.31689) |
-| 2 | [`paper2-longitudinal/`](paper2-longitudinal/) | *A Decade of Defaults: How "Secure by Default" Evolved in the MAVLink Flight Stacks (ArduPilot and PX4, 2016–2026)* | [10.13140/RG.2.2.27660.27529](https://doi.org/10.13140/RG.2.2.27660.27529) |
-| 3 | [`paper3-formal/`](paper3-formal/) | *Acceptance Semantics for MAVLink 2 Signing: Bounded Symbolic Analysis and Model-Based Conformance Testing of Flight Stacks* | [10.13140/RG.2.2.20949.38885](https://doi.org/10.13140/RG.2.2.20949.38885) |
-| 4 | [`paper4-score/`](paper4-score/) | *Scoring "Secure by Default": A Reproducible, CRA-Grounded Metric with a Drone Command-Link Instantiation* | [10.13140/RG.2.2.34371.16164](https://doi.org/10.13140/RG.2.2.34371.16164) |
-| 5 | [`paper5-prevalidation/`](paper5-prevalidation/) | *Proving a Refusal: Independent Pre-Merge Validation of a MAVLink 2 Signing Fix in ArduPilot, with a Review of Trusted-Channel Exemptions in Authenticated Command Links* | [10.13140/RG.2.2.34635.02085](https://doi.org/10.13140/RG.2.2.34635.02085) |
+| 1 | [`paper1-signing/`](paper1-signing/) | *Signed but Unprotected: A Formal and Empirical Study of MAVLink 2 Message-Signing Defaults and Their Bearing on the EU Cyber Resilience Act* | [10.5281/zenodo.24791143](https://doi.org/10.5281/zenodo.24791143) |
+| 2 | [`paper2-longitudinal/`](paper2-longitudinal/) | *A Decade of Defaults: How "Secure by Default" Evolved in the MAVLink Flight Stacks (ArduPilot and PX4, 2016–2026)* | [10.5281/zenodo.24791321](https://doi.org/10.5281/zenodo.24791321) |
+| 3 | [`paper3-formal/`](paper3-formal/) | *Acceptance Semantics for MAVLink 2 Signing: Bounded Symbolic Analysis and Model-Based Conformance Testing of Flight Stacks* | [10.5281/zenodo.24791411](https://doi.org/10.5281/zenodo.24791411) |
+| 4 | [`paper4-score/`](paper4-score/) | *Scoring "Secure by Default": A Reproducible, CRA-Grounded Metric with a Drone Command-Link Instantiation* | [10.5281/zenodo.24791468](https://doi.org/10.5281/zenodo.24791468) |
+| 5 | [`paper5-prevalidation/`](paper5-prevalidation/) | *Proving a Refusal: Independent Pre-Merge Validation of a MAVLink 2 Signing Fix in ArduPilot, with a Review of Trusted-Channel Exemptions in Authenticated Command Links* | [10.5281/zenodo.24791567](https://doi.org/10.5281/zenodo.24791567) |
 
 What each one does and does not establish is stated in its own abstract; the short
 version: Paper 2's *measured* evidence covers two releases, its *version-control*

@@ -1,0 +1,83 @@
+{
+  "what": "audit of every published refusal claim against the paper's E1-E5 standard",
+  "observations_total": 288,
+  "accepted": 198,
+  "inconclusive": 15,
+  "negatives": 75,
+  "negatives_meeting": {
+    "E1": 75,
+    "E2": 75,
+    "E3": 54,
+    "E4": 54,
+    "E5": 64,
+    "E5_same_campaign": 42
+  },
+  "negatives_meeting_pct": {
+    "E1": 100.0,
+    "E2": 100.0,
+    "E3": 72.0,
+    "E4": 72.0,
+    "E5": 85.3,
+    "E5_same_campaign": 56.0
+  },
+  "negatives_meeting_E1_and_E2": 75,
+  "unevidenced_negatives": [],
+  "by_campaign": {
+    "pr34780": {
+      "negatives": 20,
+      "E1": 20,
+      "E2": 20,
+      "E3": 20,
+      "E4": 20,
+      "E5": 20,
+      "E5_same_campaign": 20
+    },
+    "linux-hal-ch0": {
+      "negatives": 12,
+      "E1": 12,
+      "E2": 12,
+      "E3": 12,
+      "E4": 12,
+      "E5": 12,
+      "E5_same_campaign": 12
+    },
+    "p5-rebase": {
+      "negatives": 16,
+      "E1": 16,
+      "E2": 16,
+      "E3": 16,
+      "E4": 16,
+      "E5": 16,
+      "E5_same_campaign": 0
+    },
+    "p5-indep": {
+      "negatives": 6,
+      "E1": 6,
+      "E2": 6,
+      "E3": 6,
+      "E4": 6,
+      "E5": 6,
+      "E5_same_campaign": 0
+    },
+    "p5-surface": {
+      "negatives": 21,
+      "E1": 21,
+      "E2": 21,
+      "E3": 0,
+      "E4": 0,
+      "E5": 10,
+      "E5_same_campaign": 10
+    }
+  },
+  "out_of_scope": {
+    "results/p5-ablation/ablation.json": "tests the standard itself by injecting faults; its cases are meant to fail E1/E2",
+    "results/p5-board-census/census.json": "a static census of board definitions; makes no runtime claim",
+    "results/p5-board-census/summary.json": "a static census of board definitions; makes no runtime claim",
+    "results/p5-state-oracle/sitl.json": "scores a read-back of state, not a silence; its evidence is the read-back itself",
+    "results/p5-state-oracle/sitl-run2.json": "scores a read-back of state, not a silence; its evidence is the read-back itself",
+    "results/p5-state-oracle/linux-run1.json": "scores a read-back of state, not a silence; its evidence is the read-back itself",
+    "results/p5-state-oracle/linux-run2.json": "scores a read-back of state, not a silence; its evidence is the read-back itself",
+    "results/linux-hal-ch0/vehicle-state.json": "records vehicle state around the campaign, not per-case verdicts"
+  },
+  "note": "E3 and E4 are recorded per case by the main campaigns only; the breadth campaign drives the same MAVLink 2 writer but does not re-record them, so they are reported as not-recorded rather than as met."
+}

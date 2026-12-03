@@ -1,6 +1,7 @@
-# Build all four papers. Figures and data tables are regenerated first from committed
+# Build all five papers. Figures and data tables are regenerated first from committed
 # results, so the PDFs are always in sync with the measurements and the model.
-PAPERS := paper1-signing paper2-longitudinal paper3-formal paper4-score
+PAPERS := paper1-signing paper2-longitudinal paper3-formal paper4-score \
+          paper5-prevalidation
 REPO   := ..
 
 .PHONY: all figures data clean $(PAPERS)
@@ -19,6 +20,7 @@ figures: data
 	cd $(REPO) && python3 papers/common/make_figures.py
 
 $(PAPERS):
+	cd $@ && [ -f make_fig5.py ] && python3 make_fig5.py || true
 	cd $@ && latexmk -pdf -interaction=nonstopmode -halt-on-error main.tex
 
 clean:

@@ -1,0 +1,66 @@
+{
+  "what": "unsigned-acceptance policy of ArduPilot and PX4, read from source",
+  "method": "static reading of the acceptance callback and the SETUP_SIGNING handler in each project; no vehicle, simulator or network involved",
+  "generated_utc": "2026-12-03T00:08:48Z",
+  "sources": {
+    "ardupilot": {
+      "rev": "da4c63142",
+      "files": {
+        "acceptance": {
+          "path": "libraries/GCS_MAVLink/GCS_Signing.cpp",
+          "sha256_16": "c02b95fb2207e99e"
+        }
+      }
+    },
+    "px4": {
+      "rev": "2ec04f662",
+      "files": {
+        "acceptance": {
+          "path": "src/modules/mavlink/mavlink_sign_control.cpp",
+          "sha256_16": "b635beaf66acd528"
+        },
+        "dispatch": {
+          "path": "src/modules/mavlink/mavlink_main.cpp",
+          "sha256_16": "5bc8cd37d0b47cf7"
+        }
+      }
+    }
+  },
+  "ardupilot": {
+    "exemption_is_per_channel": true,
+    "channel0_exempt_unconditionally": true,
+    "channel0_exempt_only_when_usb": false,
+    "unsigned_allow_list": [
+      "RADIO",
+      "RADIO_STATUS"
+    ],
+    "setup_signing_checks_signed_flag": false,
+    "setup_signing_checks_armed": true,
+    "accepts_everything_before_a_key_exists": true
+  },
+  "px4": {
+    "exemption_is_per_channel": false,
+    "channel0_exempt_unconditionally": false,
+    "unsigned_allow_list": [
+      "HEARTBEAT",
+      "RADIO_STATUS"
+    ],
+    "unsigned_allow_list_traffic_links": [
+      "ADSB_VEHICLE",
+      "COLLISION"
+    ],
+    "blank_key_requires_signed_message": true,
+    "key_replacement_checks_signed_flag_locally": false,
+    "setup_signing_checks_armed": true,
+    "setup_signing_never_forwarded": true,
+    "accepts_everything_before_a_key_exists": true
+  },
+  "findings": [
+    "ArduPilot exempts by channel; PX4 exempts by message identifier only, so PX4 has no trusted-channel exemption for an attacker to land on.",
+    "On this ArduPilot revision channel 0 is exempt unconditionally.",
+    "ArduPilot's SETUP_SIGNING handler does not check whether the request was signed; the only local guard is the armed check.",
+    "PX4's key-replacement path does not check the signed flag locally either; what protects it is positional, the acceptance policy dropping an unsigned SETUP_SIGNING before the handler runs.",
+    "PX4 does check the signed flag locally for the one case that disables signing with a blank key.",
+    "Both accept everything before a key exists: first-use trust is shared."
+  ]
+}

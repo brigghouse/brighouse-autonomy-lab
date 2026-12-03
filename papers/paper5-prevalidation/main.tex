@@ -65,8 +65,12 @@ unsigned recovery port on Linux boards. A census of all 469 board
 definitions, generated with ArduPilot's own tooling, shows that 347 of 352 flight
 controllers keep USB as channel~0, that on 298 of them reassigning SERIAL0 moves the
 exemption onto a UART, and that every documented Linux start-up line that sets
-SERIAL0 puts a network or wireless link there. As of 25~November~2026 it was
-not merged.
+SERIAL0 puts a network or wireless link there. Reading PX4's acceptance policy from
+source shows that it has no trusted-channel exemption at all, and that neither
+implementation checks the signed flag where the key is replaced: PX4's guard against
+that is positional, and the channel-0 exemption is what removes ArduPilot's. Finally we
+turn the standard into a program and re-score every refusal we publish against it. As of
+3~December~2026 the pull request was open, unreviewed, and not merged.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -167,13 +171,21 @@ MAVLink FTP filesystem listing---not only parameter reads (Section~\ref{sec:brea
 and an operator tool, \code{mavaudit verify}, that applies the same evidence standard to
 prove with the vehicle's own key whether a given link enforces signing
 (Section~\ref{sec:tool}).
+\item A source-level comparison with PX4's acceptance policy, which shows that PX4 has
+no trusted-channel exemption at all and that neither implementation checks the signed
+flag where the key is replaced---PX4's guard against that is positional, and the
+channel-0 exemption is exactly what removes ArduPilot's
+(Section~\ref{sec:px4}).
+\item An audit of the paper's own record against the standard it proposes, as a program
+rather than a claim: every refusal published here is re-scored against E1--E5, and the
+places where the record carries three elements rather than five are reported
+(Section~\ref{sec:audit}).
 \end{enumerate}
 
 The headline result---that the pull request closes the exemption where it can be
 tested---was reported in one paragraph and one table of a companion
-preprint~\cite{p5_paper1}, and the measurements were posted to the pull request
-itself. We claim no new vulnerability: the issue was public before any of this
-work. This paper is the full account: the review, the method, the record and the
+preprint~\cite{p5_paper1}. We claim no new vulnerability: the issue was public
+before any of this work. This paper is the full account: the review, the method, the record and the
 analysis that a paragraph could not carry.
 
 %======================================================================
@@ -892,9 +904,11 @@ that read or list state; none arms, changes mode, moves, writes a parameter, or 
 the result on channel~0: on \code{master} every class is answered unsigned---parameter
 read and list, firmware and capabilities, the mission count, the log index, and a
 \code{FILE\_TRANSFER\_PROTOCOL} directory listing of the vehicle's filesystem; the
-patched build refuses all of them. Channel~1 refuses every class on both builds. The
-exemption is therefore not limited to parameter reads: it exposes the vehicle's
-read and enumerate surface, filesystem listing included, over an unsigned link.
+patched build refuses all of them. On channel~1 no class was answered unsigned on either
+build: where the signed control came back the case scores as a refusal, and where it did
+not the case is inconclusive rather than scored. The exemption is therefore not limited
+to parameter reads: it exposes the vehicle's read and enumerate surface, filesystem
+listing included, over an unsigned link.
 
 \begin{table}[t]
 \caption{Keyed vehicle, unsigned request by message class on channel~0
@@ -1091,6 +1105,130 @@ channel-0 exemption on \code{master} is therefore not an edge case of configurat
 it is what the documentation tells users to do.
 
 %======================================================================
+\section{The Other Implementation}
+\label{sec:px4}
+A reader is entitled to ask whether the other large open-source autopilot shares the
+exemption. Answering from documentation would contradict the paper's own argument, which
+is that an implementation's acceptance rule decides and its prose does not. We therefore
+read both policies out of the source of record and state the differences as predicates
+over named files at named revisions, so that the comparison can be re-run
+(\code{scripts/p5\_policy\_diff.py}, \code{results/p5-policy-diff}). This is static
+reading of public code: no vehicle, simulator or network is involved.
+Table~\ref{tab:px4} gives the result for ArduPilot at \code{da4c631} and PX4 at
+\code{2ec04f6}.
+
+\begin{table}[t]
+\caption{Unsigned-acceptance policy, read from source. ArduPilot \code{da4c631},
+PX4 \code{2ec04f6}, both 3~December 2026.}
+\label{tab:px4}
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}p{0.40\columnwidth}p{0.25\columnwidth}p{0.25\columnwidth}@{}}
+\toprule
+& ArduPilot & PX4 \\
+\midrule
+Exemption keyed on the channel & yes & no \\
+Channel~0 exempt unconditionally & yes & --- \\
+Unsigned allow-list & \code{RADIO}, \code{RADIO\_STATUS} &
+\code{HEARTBEAT}, \code{RADIO\_STATUS}\textsuperscript{a} \\
+\ssig{} handler checks the signed flag & no & partly\textsuperscript{b} \\
+\ssig{} rejected while armed & yes & yes \\
+Everything accepted before a key exists & yes & yes \\
+\bottomrule
+\multicolumn{3}{@{}p{0.95\columnwidth}@{}}{\scriptsize \textsuperscript{a}Plus
+\code{ADSB\_VEHICLE} and \code{COLLISION} on a link configured as a traffic receiver.
+\textsuperscript{b}PX4 requires the request to be signed for the one case that
+\emph{disables} signing with a blank key; replacing a non-blank key is not re-checked
+locally.}\\
+\end{tabular}
+\end{table}
+
+Three things follow. First, PX4 has no trusted-channel exemption at all: its policy is an
+allow-list of message identifiers, so there is no port an unsigned peer can arrive on and
+be trusted for everything. The breadth result of Section~\ref{sec:breadth} has no PX4
+analogue, and neither does the key replacement of Section~\ref{sec:state}.
+
+Second, and more interesting for the design question, neither implementation checks the
+signed flag where the key is replaced. PX4's guard is \emph{positional}: an unsigned
+\ssig{} is dropped by the acceptance policy before the handler can run, so the missing
+local check is unreachable. ArduPilot's handler has the same gap, and its channel-0
+exemption removes exactly the upstream guard that makes PX4's gap harmless. The
+difference in outcome is not a difference in the handler; it is a difference in what the
+acceptance policy lets through. This is the layered view of
+Section~\ref{sec:gap} appearing in two codebases at once: the same mechanism-layer
+omission is safe under one acceptance policy and load-bearing under another. A reviewer
+reading either handler alone could not tell which case was in front of them.
+
+Third, first-use trust is shared: both accept everything before a key exists, so neither
+protects the provisioning step itself. That is R3, and it is a property of the
+specification rather than of either implementation.
+
+We did not build or run PX4 for this paper; these are claims about source text, not
+measurements of behaviour, and they are weaker for it. We also make no claim that PX4's
+local omission is a defect: with its acceptance policy it is unreachable, and we report
+it only because the comparison is what shows where ArduPilot's guard actually went.
+
+%======================================================================
+\section{Auditing the Record Against the Standard}
+\label{sec:audit}
+Stating an evidence standard and meeting it are different things, and a paper that
+proposes one should be checkable against it rather than trusted. We therefore wrote the
+standard of Section~\ref{sec:standard} as a program that reads the published records and
+scores every claim in them (\code{scripts/p5\_evidence\_audit.py},
+\code{results/p5-evidence-audit}). It is deliberately dumb: it applies the five rules to
+what the campaigns wrote and reports what it finds, failures included. The audit covers
+the 288 per-case observations in the campaigns that record a verdict; the ablation, the
+census and the state oracle are out of scope and the script names each and says why.
+
+Only a negative carries a burden. An \emph{accepted} verdict is self-evidencing, because
+an answer arrived, and an \emph{inconclusive} one is the standard already declining to
+score. Of the 288 observations, 198 are acceptances, 15 are inconclusive, and 75 are
+refusals. Table~\ref{tab:audit} scores those 75.
+
+\begin{table}[t]
+\caption{Every refusal in the published record, scored against the standard that
+recorded it.}
+\label{tab:audit}
+\centering\footnotesize
+\begin{tabular}{@{}lcl@{}}
+\toprule
+Element & Met & \\
+\midrule
+E1 liveness in the window & 75/75 & \\
+E2 signed control answered & 75/75 & \\
+E3 wire version recorded & 54/75 & \textsuperscript{a} \\
+E4 a priori prediction & 54/75 & \textsuperscript{a} \\
+E5 repetition, any campaign & 64/75 & \textsuperscript{b} \\
+E5 repetition, same campaign & 42/75 & \textsuperscript{b} \\
+\bottomrule
+\multicolumn{3}{@{}p{0.95\columnwidth}@{}}{\scriptsize \textsuperscript{a}The 21 not
+scored are the breadth campaign, which drives the same MAVLink~2 writer but does not
+re-record the byte or a per-case prediction; the audit reports them as not-recorded
+rather than as met. \textsuperscript{b}The 11 refusals without a repetition are all in
+the breadth campaign.}\\
+\end{tabular}
+\end{table}
+
+The result that matters is the first two rows: every refusal we report was recorded with
+the vehicle seen alive in the same window and a correctly signed control answered on the
+same link. No refusal in the corpus rests on a timeout alone.
+
+The weaker rows are worth stating plainly. E3 and E4 are recorded per case by the main
+campaigns and not by the breadth campaign, so a fifth of the refusals carry three
+elements rather than five. Eleven refusals were seen only once with that verdict; all
+eleven are in the breadth campaign, and in every one of them the second pass returned
+\emph{inconclusive} rather than a different answer---the signed control did not come back
+inside the window, so the standard refused to score the case. In none of them was an
+unsigned request answered. That is the failure mode the standard was built to produce: it
+loses cases rather than inventing refusals.
+
+Treating repetition across campaigns as satisfying E5 is a judgement call, and the table
+reports both readings. We think the looser one is the more informative here, because a
+cell repeated in a later campaign was usually repeated against a different revision of
+the autopilot, which is stronger evidence than a second pass of the same binary; but a
+reader who disagrees has the stricter number in the same table.
+
+%======================================================================
 \section{What the Fix Leaves Open}
 \label{sec:open}
 \label{sec:residual}
@@ -1183,9 +1321,11 @@ the merge decision rather than measuring its consequences, and it costs little
 when the measurement harness already exists. Two features made it useful here.
 The pull request's description, as we read it on 19~November, said its author
 had not been able to test the change on every platform; our tests added the Linux
-HAL case the issue was opened for. And the results were posted to the review thread with the scripts and raw records. Whether
-this changes the merge decision is not something we can measure; the pull request
-was still open on 25~November.
+HAL case the issue was opened for. And the measurement harness already existed,
+so the marginal cost of running it against a candidate patch was a build and an
+afternoon. Whether a pre-merge result changes a merge decision is not something
+we can measure here: at the cut-off the pull request was still open, with no
+review and no human comment beyond its own description.
 
 \paragraph{AI-assisted patches} Each commit of the pull request names a
 language-model assistant as co-author. We do not treat that as evidence about
@@ -1251,10 +1391,10 @@ than independent replication; a third run of the discriminating configurations w
 different set of serial slots and TCP/UDP ports gave 24/24 agreement and no inconclusive
 case (\code{results/p5-indep}), so the verdict does not depend on the particular ports.
 
-\paragraph{Scope beyond ArduPilot} The exemption measured here is ArduPilot's. PX4
-documents that once a key is provisioned, signing is enforced on all links including
-USB~\cite{px4_hardening}, so it has no channel-0 read exemption of this form; the
-first-use provisioning risk (R3) is shared. We did not run a PX4 build for this paper.
+\paragraph{Scope beyond ArduPilot} The behaviour measured here is ArduPilot's.
+Section~\ref{sec:px4} compares the two acceptance policies by reading PX4's source, which
+is evidence about code rather than about behaviour: we did not build or run PX4 for this
+paper, and its claims are weaker than the measured ones for that reason.
 
 \paragraph{Reporting} While preparing this paper we found that the README of the
 Linux campaign reported 10 to 17 heartbeats during refusal windows; the records
@@ -1288,7 +1428,8 @@ policy model and the figure script are in the public repository~\cite{brighouse_
 under \code{results/pr34780}, \code{results/linux-hal-ch0},
 \code{results/p5-rebase}, \code{results/p5-state-oracle},
 \code{results/p5-board-census}, \code{results/p5-ablation},
-\code{results/p5-surface}, \code{results/p5-indep}, \code{mavaudit} and
+\code{results/p5-surface}, \code{results/p5-indep},
+\code{results/p5-policy-diff}, \code{results/p5-evidence-audit}, \code{mavaudit} and
 \code{papers/paper5-prevalidation}. Only self-hosted simulators and a local Linux
 build were tested; no aircraft, radio or third-party system was involved. The state
 oracle changed one parameter within its documented range and the signing key of a

@@ -1,7 +1,7 @@
 {
   "what": "unsigned-acceptance policy of ArduPilot and PX4, read from source",
   "method": "static reading of the acceptance callback and the SETUP_SIGNING handler in each project; no vehicle, simulator or network involved",
-  "generated_utc": "2026-12-03T00:08:48Z",
+  "generated_utc": "2026-12-03T01:04:51Z",
   "sources": {
     "ardupilot": {
       "rev": "da4c63142",

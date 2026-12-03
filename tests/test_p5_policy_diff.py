@@ -45,6 +45,21 @@ void GCS_MAVLINK::handle_setup_signing(const mavlink_message_t &msg) const
     }
     signing_key_save(key);
 }
+
+void GCS_MAVLINK::load_signing_key(void)
+{
+    struct SigningKey key;
+    if (!signing_key_load(key)) {
+        return;
+    }
+    bool all_zero = (key.timestamp == 0);
+    if (all_zero) {
+        _channel_status.signing = nullptr;
+        _channel_status.signing_streams = nullptr;
+    } else {
+        _channel_status.signing = &signing;
+    }
+}
 """
 
 AP_CONDITIONAL = AP_UNCONDITIONAL.replace(
@@ -127,3 +142,113 @@ def test_the_committed_comparison_still_describes_the_sources():
     assert d["px4"]["exemption_is_per_channel"] is False
     assert d["px4"]["blank_key_requires_signed_message"] is True
     assert "HEARTBEAT" in d["px4"]["unsigned_allow_list"]
+
+
+def test_a_firmware_that_always_checks_signatures_is_detected(tmp_path):
+    """The before-a-key predicate must be able to come out false, or it measures nothing."""
+    always = AP_UNCONDITIONAL.replace(
+        """    if (all_zero) {
+        _channel_status.signing = nullptr;
+        _channel_status.signing_streams = nullptr;
+    } else {
+        _channel_status.signing = &signing;
+    }""",
+        "    _channel_status.signing = &signing;")
+    r = diff.analyse_ardupilot(_ap_tree(tmp_path, always))
+    assert r["accepts_everything_before_a_key_exists"] is False
+
+
+def test_the_before_a_key_predicate_reads_the_loader_not_the_whole_file(tmp_path):
+    r = diff.analyse_ardupilot(_ap_tree(tmp_path, AP_UNCONDITIONAL))
+    assert r["accepts_everything_before_a_key_exists"] is True
+
+
+PX4_SIGN = """
+static const uint32_t unsigned_messages[] = {
+	MAVLINK_MSG_ID_HEARTBEAT,
+	MAVLINK_MSG_ID_RADIO_STATUS
+};
+
+static const uint32_t unsigned_traffic_messages[] = {
+	MAVLINK_MSG_ID_ADSB_VEHICLE,
+	MAVLINK_MSG_ID_COLLISION
+};
+
+MavlinkSignControl::SetupSigningResult MavlinkSignControl::check_for_signing(const mavlink_message_t *msg)
+{
+	if (msg->msgid != MAVLINK_MSG_ID_SETUP_SIGNING) {
+		return NOT_SETUP_SIGNING;
+	}
+	if (new_key_blank) {
+		bool msg_is_signed = (msg->incompat_flags & MAVLINK_IFLAG_SIGNED);
+		if (!msg_is_signed) {
+			return BLANK_KEY_REJECTED;
+		}
+		return SIGNING_DISABLED;
+	}
+	memcpy(_mavlink_signing.secret_key, setup_signing.secret_key, MAVLINK_SECRET_KEY_LENGTH);
+	_is_signing_initialized = true;
+	return KEY_ACCEPTED;
+}
+
+bool MavlinkSignControl::accept_unsigned(uint32_t message_id, bool traffic_link)
+{
+	if (!_is_signing_initialized) {
+		return true;
+	}
+	for (unsigned i = 0; i < 2; i++) {
+		if (unsigned_messages[i] == message_id) {
+			return true;
+		}
+	}
+	return false;
+}
+"""
+
+PX4_DISPATCH = """
+void Mavlink::handle_message(mavlink_message_t *msg)
+{
+	if (msg->msgid != MAVLINK_MSG_ID_SETUP_SIGNING) {
+		return;
+	}
+	if (vehicle_status.arming_state == vehicle_status_s::ARMING_STATE_ARMED) {
+		return;
+	}
+	// SETUP_SIGNING must never be forwarded (MAVLink spec requirement): not forwarded
+	_sign_control.check_for_signing(msg);
+}
+"""
+
+
+def _px4_tree(tmp_path: Path, sign: str, dispatch: str) -> Path:
+    p = tmp_path / "src/modules/mavlink"
+    p.mkdir(parents=True)
+    (p / "mavlink_sign_control.cpp").write_text(sign)
+    (p / "mavlink_main.cpp").write_text(dispatch)
+    return tmp_path
+
+
+def test_px4_policy_has_no_channel_term(tmp_path):
+    r = diff.analyse_px4(_px4_tree(tmp_path, PX4_SIGN, PX4_DISPATCH))
+    assert r["exemption_is_per_channel"] is False
+    assert r["unsigned_allow_list"] == ["HEARTBEAT", "RADIO_STATUS"]
+    assert r["unsigned_allow_list_traffic_links"] == ["ADSB_VEHICLE", "COLLISION"]
+
+
+def test_px4_blank_key_path_is_distinguished_from_the_replacement_path(tmp_path):
+    r = diff.analyse_px4(_px4_tree(tmp_path, PX4_SIGN, PX4_DISPATCH))
+    assert r["blank_key_requires_signed_message"] is True
+    assert r["key_replacement_checks_signed_flag_locally"] is False
+
+
+def test_px4_armed_check_must_be_in_the_setup_signing_branch(tmp_path):
+    """An ARMING_STATE_ARMED anywhere else in a 4000-line file does not count."""
+    elsewhere = ("void unrelated() { if (s.arming_state == vehicle_status_s::"
+                 "ARMING_STATE_ARMED) { return; } }\n"
+                 "void Mavlink::handle_message(mavlink_message_t *msg) {\n"
+                 "\tif (msg->msgid != MAVLINK_MSG_ID_SETUP_SIGNING) { return; }\n"
+                 "\t_sign_control.check_for_signing(msg);\n}\n")
+    r = diff.analyse_px4(_px4_tree(tmp_path, PX4_SIGN, elsewhere))
+    assert r["setup_signing_checks_armed"] is False
+    r2 = diff.analyse_px4(_px4_tree(tmp_path / "b", PX4_SIGN, PX4_DISPATCH))
+    assert r2["setup_signing_checks_armed"] is True

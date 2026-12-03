@@ -886,8 +886,9 @@ is therefore not an artefact of the older base commit.
 
 We repeated the SITL campaign once more against \code{master} at \code{da4c631}
 (3~December~2026)~\cite{ardupilot_master_da4c631}, with the pull request's four commits
-at head \code{3527020} applied to that base, and obtained 48/48 agreement with no
-inconclusive case and the same pattern again (\code{results/p5-dec}). Over the six weeks
+at head \code{3527020} applied to that base as a single local commit \code{cbb572e},
+and obtained 48/48 agreement with no inconclusive case and the same pattern again
+(\code{results/p5-dec}). Over the six weeks
 since the pull request was opened the exemption has not moved: on the current
 \code{master} the acceptance callback still returns true for every frame on channel~0,
 and \code{handle\_setup\_signing()} still tests only whether the vehicle is armed.
@@ -1017,11 +1018,13 @@ $K_x$ were. In the Bebop-style Linux arrangement that peer need only be on the
 aircraft's Wi-Fi network. The consequence is not merely that unsigned commands are
 accepted on one link: the legitimate operator is locked out of \emph{every} signed
 link until the key is reset. With the pull request, the same request on the same port
-left $K_o$ in force. We repeated the oracle on \code{master} at \code{da4c631}
+left $K_o$ in force. We repeated the oracle in SITL on \code{master} at \code{da4c631}
 (3~December~2026) with the pull request applied to that base, and both outcomes
 reproduced: on \code{master} the key in force became $K_x$ and the unsigned
 \code{PARAM\_SET} was applied, and with the patch, in the configuration where
-channel~0 is not the USB stand-in, neither happened (\code{results/p5-dec}).
+channel~0 is not the USB stand-in, neither happened (\code{results/p5-dec}). The
+December repeat covers the SITL configurations only; the Linux arrangement L1 was not
+rebuilt at that commit.
 
 \paragraph{Recovery and takeover are one capability} Experiment~R makes the trade-off
 of R6 (Section~\ref{sec:open}) concrete. On \code{master}, after another party has installed $K_x$ at first
@@ -1052,22 +1055,37 @@ whose defeat \emph{is} in scope, and the first is MAVLink~2 signing: once signin
 enabled on a link, unsigned or wrongly signed packets must be ignored, and a packet that
 is not correctly signed but still changes the vehicle's behaviour is in scope.
 
-Applied to our results, that criterion separates them cleanly, and not in the direction
-that flatters the paper. The breadth measurement of Section~\ref{sec:breadth} reads and
-enumerates; it changes nothing, so by this criterion it is reachability and not a
-vulnerability, which is what we called it. Experiments~W and~K are the other side of the
-line: an unsigned \ssig{} that replaces the key in force, and an unsigned
+Applied to our results, that criterion sorts them, though less cleanly than we would
+like, and not in the direction that flatters the paper. Experiments~W and~K are on the
+in-scope side of it: an unsigned \ssig{} that replaces the key in force, and an unsigned
 \code{PARAM\_SET} that is applied, are unsigned packets that change the vehicle's
-behaviour on a link where signing is enabled. First use (R3) is a property of the
-specification rather than of a documented protection, and we do not claim it is in
-scope.
+behaviour on a link where signing is enabled. The breadth measurement of
+Section~\ref{sec:breadth} reads and enumerates and changes nothing, so on the second
+sentence of that bullet it is reachability and not a vulnerability, which is what we
+called it. We should say that the first sentence of the same bullet---that unsigned
+packets ``must be ignored'' once signing is enabled---points the other way, since an
+answered unsigned read was not ignored. We do not resolve that tension; we report
+reachability as reachability and leave the reading to the maintainers. First use (R3) is
+a property of the specification rather than of a documented protection, and we do not
+claim it is in scope.
+
+The policy also lists what is \emph{not} a vulnerability, and one entry is the obvious
+objection to the paragraph above: commanding or reconfiguring a vehicle over an unsigned
+link is excluded. A maintainer could answer that channel~0 \emph{is} an unsigned link by
+the implementation's own acceptance policy, so W and K are reconfiguration over an
+unsigned link and out of scope by definition. We think the answer to that is the thesis
+of this paper rather than a quibble with it: the operator enabled signing by parameter
+and the user documentation tells them it then applies to every port except USB, so the
+link is unsigned only because of an undocumented implementation choice that the
+documentation contradicts. But it is the maintainers' criterion, the objection is
+available on their own page, and a reader should see it here rather than discover it
+later.
 
 We note three further requirements the same policy places on a report, because they
-shaped this work: it asks for the public issue tracker rather than a private channel,
-it asks that the problem be confirmed to reproduce on current \code{master}, which is
-why Section~\ref{sec:results} repeats the campaign at \code{da4c631}, and it asks that
-the use of a fuzzer, a static analyser or an AI assistant in finding an issue be
-declared.
+shaped this work: it asks that reports go to the public issue tracker, it asks that the
+problem be confirmed to reproduce on current \code{master}, which is why
+Section~\ref{sec:results} repeats the campaign at \code{da4c631}, and it asks that the
+use of a fuzzer, a static analyser or an AI assistant in finding an issue be declared.
 
 %======================================================================
 \section{Beyond the Simulator: A Census of Real Boards}
@@ -1150,16 +1168,24 @@ A reader is entitled to ask whether the other large open-source autopilot shares
 exemption. Answering from documentation would contradict the paper's own argument, which
 is that an implementation's acceptance rule decides and its prose does not. We therefore
 read both policies out of the source of record and state the differences as predicates
-over named files at named revisions, so that the comparison can be re-run
-(\code{scripts/p5\_policy\_diff.py}, \code{results/p5-policy-diff}). This is static
-reading of public code: no vehicle, simulator or network is involved.
+over named files, recording the hash of each file read, so that the comparison can be
+re-run (\code{scripts/p5\_policy\_diff.py}, \code{results/p5-policy-diff}). This is
+static reading of public code: no vehicle, simulator or network is involved.
 Table~\ref{tab:px4} gives the result for ArduPilot at
 \code{da4c631}~\cite{ardupilot_master_da4c631} and PX4 at
-\code{2ec04f6}~\cite{px4_master_2ec04f6}.
+\code{2ec04f6}~\cite{px4_master_2ec04f6}. Two limits of the method should be read with
+the table. The predicates are pattern matches over source text, scoped to the body of
+the function each claim is about; they are tested against hand-written callbacks whose
+policy is known, including ones that come out the other way, but they remain a reading
+of syntax rather than of semantics, and we verified each row of the table by reading the
+code as well as by running the script. And the ArduPilot revision is derived from a git
+checkout while the PX4 one is asserted: the PX4 files were fetched at that revision
+rather than cloned, so what the record pins is the text of the two files by hash, not
+their provenance.
 
 \begin{table}[t]
-\caption{Unsigned-acceptance policy, read from source. ArduPilot \code{da4c631},
-PX4 \code{2ec04f6}, both 3~December 2026.}
+\caption{Unsigned-acceptance policy, read from source. ArduPilot \code{da4c631} and
+PX4 \code{2ec04f6}, both inspected 3~December 2026.}
 \label{tab:px4}
 \centering\footnotesize
 \setlength{\tabcolsep}{3pt}
@@ -1217,8 +1243,9 @@ standard of Section~\ref{sec:standard} as a program that reads the published rec
 scores every claim in them (\code{scripts/p5\_evidence\_audit.py},
 \code{results/p5-evidence-audit}). It is deliberately dumb: it applies the five rules to
 what the campaigns wrote and reports what it finds, failures included. The audit covers
-the 288 per-case observations in the campaigns that record a verdict; the ablation, the
-census and the state oracle are out of scope and the script names each and says why.
+the 336 per-case observations in the campaigns that record a verdict; the ablation, the
+census, the state oracle and the vehicle-state record are out of scope, and the script
+names each and says why.
 
 Only a negative carries a burden. An \emph{accepted} verdict is self-evidencing, because
 an answer arrived, and an \emph{inconclusive} one is the standard already declining to

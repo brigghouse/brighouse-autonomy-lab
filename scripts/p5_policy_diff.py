@@ -81,7 +81,12 @@ def analyse_ardupilot(src: Path) -> dict:
         "unsigned_allow_list": sorted(allow),
         "setup_signing_checks_signed_flag": "MAVLINK_IFLAG_SIGNED" in setup,
         "setup_signing_checks_armed": "get_soft_armed" in setup,
-        "accepts_everything_before_a_key_exists": "signing_key_load" in t,
+        # with no key, or an all-zero one, the parser is given no signing state at all,
+        # so no signature is checked: look for that in the loader's body, not anywhere
+        # in the file
+        "accepts_everything_before_a_key_exists": bool(
+            re.search(r"all_zero[\s\S]{0,200}?_channel_status\.signing\s*=\s*nullptr",
+                      body(t, "void GCS_MAVLINK::load_signing_key"))),
     }
 
 
@@ -106,7 +111,8 @@ def analyse_px4(src: Path) -> dict:
         "key_replacement_checks_signed_flag_locally": bool(
             re.search(r"memcpy\(_mavlink_signing\.secret_key[\s\S]{0,400}?"
                       r"MAVLINK_IFLAG_SIGNED", setup)),
-        "setup_signing_checks_armed": "ARMING_STATE_ARMED" in d,
+        "setup_signing_checks_armed": bool(
+            re.search(r"MAVLINK_MSG_ID_SETUP_SIGNING[\s\S]{0,2000}?ARMING_STATE_ARMED", d)),
         "setup_signing_never_forwarded": "SETUP_SIGNING" in d and "not forwarded" in d,
         "accepts_everything_before_a_key_exists": bool(
             re.search(r"if\s*\(!_is_signing_initialized\)\s*\{\s*return true;", accept)),

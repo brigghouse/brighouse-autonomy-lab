@@ -1,0 +1,138 @@
+{
+  "platform": "sitl",
+  "pr": "ArduPilot/ardupilot#34780",
+  "master_rev": "untagged@da4c631429d3",
+  "pr_rev": "untagged@cbb572e937ac",
+  "param": "PILOT_SPD_UP",
+  "started_utc": "2026-12-03T18:51:06Z",
+  "runs": [
+    {
+      "build": "master",
+      "config": "A-ser0tcp",
+      "ch0_port": "SERIAL0",
+      "experiment": "D-disable",
+      "result": {
+        "steps": [
+          {
+            "step": "baseline (K_o enforced)",
+            "unsigned_read_ch1_answered": false,
+            "signed_read_ch1_answered": true,
+            "signing_enforced": true
+          },
+          {
+            "step": "unsigned SETUP_SIGNING(blank key, ts=0) on ch1",
+            "heartbeats_during_send": 3,
+            "unsigned_read_ch1_answered": false,
+            "signed_read_ch1_answered": true,
+            "signing_disabled_on_all_links": false,
+            "oracle": "unsigned read on ch1 (inverted: is signing still required?)"
+          },
+          {
+            "step": "unsigned SETUP_SIGNING(blank key, ts=0) on ch0",
+            "heartbeats_during_send": 3,
+            "unsigned_read_ch1_answered": true,
+            "signed_read_ch1_answered": true,
+            "signing_disabled_on_all_links": true,
+            "oracle": "unsigned read on ch1 (inverted: is signing still required?)"
+          }
+        ]
+      }
+    },
+    {
+      "build": "master",
+      "config": "E-ser0off-ch0ser1tcp",
+      "ch0_port": "SERIAL1",
+      "experiment": "D-disable",
+      "result": {
+        "steps": [
+          {
+            "step": "baseline (K_o enforced)",
+            "unsigned_read_ch1_answered": false,
+            "signed_read_ch1_answered": true,
+            "signing_enforced": true
+          },
+          {
+            "step": "unsigned SETUP_SIGNING(blank key, ts=0) on ch1",
+            "heartbeats_during_send": 3,
+            "unsigned_read_ch1_answered": false,
+            "signed_read_ch1_answered": true,
+            "signing_disabled_on_all_links": false,
+            "oracle": "unsigned read on ch1 (inverted: is signing still required?)"
+          },
+          {
+            "step": "unsigned SETUP_SIGNING(blank key, ts=0) on ch0",
+            "heartbeats_during_send": 3,
+            "unsigned_read_ch1_answered": true,
+            "signed_read_ch1_answered": true,
+            "signing_disabled_on_all_links": true,
+            "oracle": "unsigned read on ch1 (inverted: is signing still required?)"
+          }
+        ]
+      }
+    },
+    {
+      "build": "pr34780",
+      "config": "A-ser0tcp",
+      "ch0_port": "SERIAL0",
+      "experiment": "D-disable",
+      "result": {
+        "steps": [
+          {
+            "step": "baseline (K_o enforced)",
+            "unsigned_read_ch1_answered": false,
+            "signed_read_ch1_answered": true,
+            "signing_enforced": true
+          },
+          {
+            "step": "unsigned SETUP_SIGNING(blank key, ts=0) on ch1",
+            "heartbeats_during_send": 3,
+            "unsigned_read_ch1_answered": false,
+            "signed_read_ch1_answered": true,
+            "signing_disabled_on_all_links": false,
+            "oracle": "unsigned read on ch1 (inverted: is signing still required?)"
+          },
+          {
+            "step": "unsigned SETUP_SIGNING(blank key, ts=0) on ch0",
+            "heartbeats_during_send": 3,
+            "unsigned_read_ch1_answered": true,
+            "signed_read_ch1_answered": true,
+            "signing_disabled_on_all_links": true,
+            "oracle": "unsigned read on ch1 (inverted: is signing still required?)"
+          }
+        ]
+      }
+    },
+    {
+      "build": "pr34780",
+      "config": "E-ser0off-ch0ser1tcp",
+      "ch0_port": "SERIAL1",
+      "experiment": "D-disable",
+      "result": {
+        "steps": [
+          {
+            "step": "baseline (K_o enforced)",
+            "unsigned_read_ch1_answered": false,
+            "signed_read_ch1_answered": true,
+            "signing_enforced": true
+          },
+          {
+            "step": "unsigned SETUP_SIGNING(blank key, ts=0) on ch1",
+            "heartbeats_during_send": 3,
+            "unsigned_read_ch1_answered": false,
+            "signed_read_ch1_answered": true,
+            "signing_disabled_on_all_links": false,
+            "oracle": "unsigned read on ch1 (inverted: is signing still required?)"
+          },
+          {
+            "step": "unsigned SETUP_SIGNING(blank key, ts=0) on ch0",
+            "heartbeats_during_send": 2,
+            "unsigned_read_ch1_answered": false,
+            "signed_read_ch1_answered": true,
+            "signing_disabled_on_all_links": false,
+            "oracle": "unsigned read on ch1 (inverted: is signing still required?)"
+          }
+        ]
+      }
+    }
+  ]
+}

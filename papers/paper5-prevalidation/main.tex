@@ -55,7 +55,9 @@ reads back, over a signed link, whether a parameter or the key in force actually
 changed. It shows what the exemption means on the current \code{master}: a peer
 without the key on a channel-0 network link can not only write parameters but
 \emph{replace the signing key}, after which the legitimate operator's signed traffic
-is refused on every link until someone re-keys over channel~0 again. For any policy
+is refused on every link until someone re-keys over channel~0 again, or, with an
+all-zero key, \emph{switch signing off} on every link---a change the operator's own
+signed traffic does not reveal. For any policy
 that tells keyless peers apart only by the port they arrive on, the capability that lets
 an owner recover a lost key and the one that lets anyone else take it over are the same;
 in the non-USB configurations tested the fix removes both, and the result holds on the
@@ -956,9 +958,12 @@ ambiguous~\cite{barr2015oracle,utting2012}, and it also tests the write path tha
 the read probe could only argue for (Section~\ref{sec:threat}).
 
 \subsection{Experiments}
-All three run on \code{master} \code{7250f9d} with and without the pull request, in
+W, K and R run on \code{master} \code{7250f9d} with and without the pull request, in
 SITL configurations A (channel~0 is SERIAL0, the USB stand-in) and E (channel~0 is
-SERIAL1), and on the Linux HAL in configuration L1 (channel~0 is SERIAL0 over UDP).
+SERIAL1), and on the Linux HAL in configuration L1 (channel~0 is SERIAL0 over UDP). The
+later campaign D was run on \code{master} \code{da4c631} with the pull request applied to
+that base, in SITL (A, E) and on the Linux HAL (L1); its outcomes are reported with the
+key-replacement finding below, not in Table~\ref{tab:state}.
 Each experiment starts from a fresh vehicle with wiped storage. The oracle is always a
 read of the relevant state over channel~1, signed with the key that should then be in
 force. Two keys are used: the operator's $K_o$ and a second key $K_x$ held by another
@@ -975,6 +980,10 @@ signed read on channel~1 is answered under.
 \item[\textbf{R}] \emph{First use.} On an unkeyed vehicle, $K_x$ is installed by an
 unsigned \ssig{} on channel~0. A peer without $K_x$ then tries an unsigned read on each
 channel and tries to install $K_o$ by an unsigned \ssig{} on channel~0.
+\item[\textbf{D}] \emph{Disable.} With $K_o$ installed, an unsigned \ssig{} carrying an
+all-zero key and a zero timestamp is sent on channel~1 and then on channel~0. The oracle
+is inverted: an \emph{unsigned} read on channel~1, which signing refuses, answered once
+signing is off.
 \end{itemize}
 Each platform was run twice; every recorded outcome was identical between runs.
 
@@ -1025,6 +1034,28 @@ reproduced: on \code{master} the key in force became $K_x$ and the unsigned
 channel~0 is not the USB stand-in, neither happened (\code{results/p5-dec}). The
 December repeat covers the SITL configurations only; the Linux arrangement L1 was not
 rebuilt at that commit.
+
+\paragraph{The same exemption permits a silent disable} Key replacement locks the
+operator out, which is at least loud. A fourth campaign (D) asks the inverted question:
+can the same keyless peer switch signing \emph{off}? \code{handle\_setup\_signing()}
+reloads the key on every channel, and \code{load\_signing\_key()} disables signing when
+the \ssig{} carries an all-zero key and a zero timestamp---the message a ground station
+uses to remove signing~\cite{ardupilot_master_7250f9d}. The oracle is therefore inverted:
+an \emph{unsigned} read on channel~1, refused while signing is enforced, answered once it
+is not. On \code{master} at \code{da4c631} (SITL and the Linux HAL, two runs each, every
+cell identical; \code{results/p5-state-oracle/disable-*.json}), an unsigned blank-key
+\ssig{} on a non-USB channel~0 (E, and L1 over UDP---the Bebop-style arrangement the issue
+was opened for) removed signing on every link: afterwards an unsigned read on
+channel~1 was answered, while a read signed with $K_o$ still succeeded, so nothing on the
+operator's own link marked the change. This is the ``signed yet unprotected'' posture of
+the companion study~\cite{p5_paper1}, here induced at will by a party that never held the
+key, and worse than lock-out precisely because it is silent: the aircraft now accepts an
+unsigned command from anyone while the operator keeps flying a link it believes is
+authenticated. The attack on channel~1 (non-exempt) had no effect on any build; via
+SERIAL0-as-USB (A) it disabled signing on both builds, the recovery path the fix leaves
+on USB; on the non-USB channel~0 (E) the pull request removed it, exactly as it removes
+key replacement. The author of PR~\#34780 confirmed this mechanism from the source on
+3~December~2026 and noted they had not run the blank-key variant; this campaign runs it.
 
 \paragraph{Recovery and takeover are one capability} Experiment~R makes the trade-off
 of R6 (Section~\ref{sec:open}) concrete. On \code{master}, after another party has installed $K_x$ at first

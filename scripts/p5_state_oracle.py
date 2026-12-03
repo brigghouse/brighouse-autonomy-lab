@@ -110,10 +110,15 @@ def write_param(url: str, key: bytes | None, value: float) -> int:
     return hb
 
 
-def setup_signing(url: str, key_to_install: bytes, signed_with: bytes | None = None) -> int:
+def setup_signing(url: str, key_to_install: bytes, signed_with: bytes | None = None,
+                  timestamp: int | None = None) -> int:
+    # timestamp=None uses a live monotonic stamp (a real key install). Pass timestamp=0
+    # with an all-zero key to exercise the disable path: ArduPilot's load_signing_key()
+    # turns signing off only when BOTH the key and the timestamp are zero.
+    ts = labkit.mavlink_timestamp() if timestamp is None else timestamp
     c = connect(url, signed_with)
     for _ in range(3):
-        c.mav.setup_signing_send(1, 1, list(key_to_install), labkit.mavlink_timestamp())
+        c.mav.setup_signing_send(1, 1, list(key_to_install), ts)
         time.sleep(0.3)
     hb = 0
     t_end = time.time() + 2.0
@@ -220,7 +225,47 @@ def exp_r(cfg):
     return out
 
 
-EXPERIMENTS = {"W-write": exp_w, "K-key-change": exp_k, "R-first-use": exp_r}
+BLANK_KEY = b"\x00" * 32
+
+
+def exp_d(cfg):
+    """Disable-by-blank-key. The K experiment replaces a key with a known second key and
+    asks which key answers. This one asks the inverted question: can a keyless peer turn
+    signing OFF on every link? ArduPilot's load_signing_key() disables signing when the
+    SETUP_SIGNING carries an all-zero key and a zero timestamp -- the same message a ground
+    station uses to remove signing. The oracle is therefore an UNSIGNED read on ch1: before
+    the attack it is refused (signing enforced); if it is answered afterwards, signing has
+    been removed on every link by a peer that never held the key. The operator's own signed
+    traffic still works, so nothing on the legitimate link signals the change."""
+    setup_signing(cfg["ch0"], K_O)        # operator installs K_o; signing now enforced
+    out = {"steps": []}
+    base_u = answered(cfg["ch1"], None)   # must be refused: ch1 is not exempt
+    base_s = answered(cfg["ch1"], K_O)    # must be answered: the operator still has the key
+    out["steps"].append({"step": "baseline (K_o enforced)",
+                         "unsigned_read_ch1_answered": base_u["answered"],
+                         "signed_read_ch1_answered": base_s["answered"],
+                         "signing_enforced": base_s["answered"] and not base_u["answered"]})
+    # ch1 first (non-exempt: must have no effect on any build), then ch0 (the discriminator)
+    for link in ("ch1", "ch0"):
+        hb = setup_signing(cfg[link], BLANK_KEY, timestamp=0)   # unsigned, all-zero, ts=0
+        time.sleep(1.0)
+        u = answered(cfg["ch1"], None)
+        s = answered(cfg["ch1"], K_O)
+        disabled = u["answered"]
+        out["steps"].append({"step": f"unsigned SETUP_SIGNING(blank key, ts=0) on {link}",
+                             "heartbeats_during_send": hb,
+                             "unsigned_read_ch1_answered": u["answered"],
+                             "signed_read_ch1_answered": s["answered"],
+                             "signing_disabled_on_all_links": disabled,
+                             "oracle": "unsigned read on ch1 (inverted: is signing still required?)"})
+        if disabled:                       # restore enforcement before testing the next link
+            setup_signing(cfg["ch0"], K_O)
+            time.sleep(1.0)
+    return out
+
+
+EXPERIMENTS = {"W-write": exp_w, "K-key-change": exp_k, "R-first-use": exp_r,
+               "D-disable": exp_d}
 
 
 def main():
@@ -230,7 +275,11 @@ def main():
     p.add_argument("--pr", type=Path, required=True)
     p.add_argument("--out", type=Path, default=labkit.REPO / "results/p5-state-oracle")
     p.add_argument("--name", default=None)
+    p.add_argument("--experiments", default=None,
+                   help="comma-separated subset of W-write,K-key-change,R-first-use,D-disable")
     a = p.parse_args()
+    chosen = (EXPERIMENTS if a.experiments is None
+              else {k: EXPERIMENTS[k] for k in a.experiments.split(",")})
     a.out.mkdir(parents=True, exist_ok=True)
     name = a.name or f"{a.platform}.json"
     configs = SITL_CONFIGS if a.platform == "sitl" else LINUX_CONFIGS
@@ -240,7 +289,7 @@ def main():
            "runs": []}
     for build, root in (("master", a.master), ("pr34780", a.pr)):
         for cname, cfg in configs.items():
-            for ename, fn in EXPERIMENTS.items():
+            for ename, fn in chosen.items():
                 proc, wd = start(a.platform, root, cfg)   # fresh vehicle, wiped state
                 try:
                     r = fn(cfg)

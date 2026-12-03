@@ -44,6 +44,7 @@ CASE_STYLE = [
     "results/p5-rebase/pr34780.json",
     "results/p5-rebase/linux-hal-ch0-7250f9d.json",
     "results/p5-indep/indep.json",
+    "results/p5-dec/pr34780.json",
 ]
 OBS_STYLE = ["results/p5-surface/surface.json"]
 
@@ -55,6 +56,8 @@ OUT_OF_SCOPE = {
         "a static census of board definitions; makes no runtime claim",
     "results/p5-board-census/summary.json":
         "a static census of board definitions; makes no runtime claim",
+    "results/p5-dec/state-oracle-sitl.json":
+        "scores a read-back of state, not a silence; its evidence is the read-back itself",
     "results/p5-state-oracle/sitl.json":
         "scores a read-back of state, not a silence; its evidence is the read-back itself",
     "results/p5-state-oracle/sitl-run2.json":

@@ -591,10 +591,9 @@ Their concern is the scope of a guard; ours is whether a silence is a refusal.
 The flaky-test literature explains why the distinction matters in practice:
 non-determinism arising from the testing infrastructure and from interactions
 between components produces false alerts that erode trust in a test
-suite~\cite{habchi2022}, and a timeout is exactly such an infrastructure-dependent
-outcome. The
-two are complementary, and both say that a negative test needs a positive
-companion.
+suite~\cite{habchi2022}, and a timeout is just such an outcome, dependent on the
+infrastructure rather than on the system under test. The two are complementary, and
+both say that a negative test needs a positive companion.
 
 \subsection{Synthesis: a layered view and the gap}
 \label{sec:gap}
@@ -885,6 +884,14 @@ Linux campaigns gave 48/48 and 24/24 agreement with no inconclusive case and the
 pattern as Table~\ref{tab:results}, in one run each~\cite{brighouse_lab}. The result
 is therefore not an artefact of the older base commit.
 
+We repeated the SITL campaign once more against \code{master} at \code{da4c631}
+(3~December~2026)~\cite{ardupilot_master_da4c631}, with the pull request's four commits
+at head \code{3527020} applied to that base, and obtained 48/48 agreement with no
+inconclusive case and the same pattern again (\code{results/p5-dec}). Over the six weeks
+since the pull request was opened the exemption has not moved: on the current
+\code{master} the acceptance callback still returns true for every frame on channel~0,
+and \code{handle\_setup\_signing()} still tests only whether the vehicle is armed.
+
 \paragraph{Answers} For RQ3: in every configuration where channel~0 is not the
 USB stand-in, \code{master} processes unsigned requests on channel~0 while a key
 is active, over TCP and over UDP, in SITL and on the Linux HAL; the patched build
@@ -1010,7 +1017,11 @@ $K_x$ were. In the Bebop-style Linux arrangement that peer need only be on the
 aircraft's Wi-Fi network. The consequence is not merely that unsigned commands are
 accepted on one link: the legitimate operator is locked out of \emph{every} signed
 link until the key is reset. With the pull request, the same request on the same port
-left $K_o$ in force.
+left $K_o$ in force. We repeated the oracle on \code{master} at \code{da4c631}
+(3~December~2026) with the pull request applied to that base, and both outcomes
+reproduced: on \code{master} the key in force became $K_x$ and the unsigned
+\code{PARAM\_SET} was applied, and with the patch, in the configuration where
+channel~0 is not the USB stand-in, neither happened (\code{results/p5-dec}).
 
 \paragraph{Recovery and takeover are one capability} Experiment~R makes the trade-off
 of R6 (Section~\ref{sec:open}) concrete. On \code{master}, after another party has installed $K_x$ at first
@@ -1029,6 +1040,34 @@ chooses to grant neither on any port that is not physically local.
 \paragraph{First contact is unchanged} On every build and configuration, an unsigned
 \ssig{} on an unkeyed vehicle installed a key. The fix narrows the steady state, not
 the moment of first use (R3).
+
+\subsection{Against the project's own criteria}
+\label{sec:inscope}
+Whether any of this counts as a defect is not ours to decide, and ArduPilot has
+published the criterion. Its security policy places the project's boundary at the
+physical communication interface and states plainly that an unsigned link is trusted by
+design: anyone who can send MAVLink over one can command the vehicle, and that is not a
+vulnerability~\cite{ardupilot_security_policy}. The policy then names the protections
+whose defeat \emph{is} in scope, and the first is MAVLink~2 signing: once signing is
+enabled on a link, unsigned or wrongly signed packets must be ignored, and a packet that
+is not correctly signed but still changes the vehicle's behaviour is in scope.
+
+Applied to our results, that criterion separates them cleanly, and not in the direction
+that flatters the paper. The breadth measurement of Section~\ref{sec:breadth} reads and
+enumerates; it changes nothing, so by this criterion it is reachability and not a
+vulnerability, which is what we called it. Experiments~W and~K are the other side of the
+line: an unsigned \ssig{} that replaces the key in force, and an unsigned
+\code{PARAM\_SET} that is applied, are unsigned packets that change the vehicle's
+behaviour on a link where signing is enabled. First use (R3) is a property of the
+specification rather than of a documented protection, and we do not claim it is in
+scope.
+
+We note three further requirements the same policy places on a report, because they
+shaped this work: it asks for the public issue tracker rather than a private channel,
+it asks that the problem be confirmed to reproduce on current \code{master}, which is
+why Section~\ref{sec:results} repeats the campaign at \code{da4c631}, and it asks that
+the use of a fuzzer, a static analyser or an AI assistant in finding an issue be
+declared.
 
 %======================================================================
 \section{Beyond the Simulator: A Census of Real Boards}
@@ -1114,8 +1153,9 @@ read both policies out of the source of record and state the differences as pred
 over named files at named revisions, so that the comparison can be re-run
 (\code{scripts/p5\_policy\_diff.py}, \code{results/p5-policy-diff}). This is static
 reading of public code: no vehicle, simulator or network is involved.
-Table~\ref{tab:px4} gives the result for ArduPilot at \code{da4c631} and PX4 at
-\code{2ec04f6}.
+Table~\ref{tab:px4} gives the result for ArduPilot at
+\code{da4c631}~\cite{ardupilot_master_da4c631} and PX4 at
+\code{2ec04f6}~\cite{px4_master_2ec04f6}.
 
 \begin{table}[t]
 \caption{Unsigned-acceptance policy, read from source. ArduPilot \code{da4c631},
@@ -1182,8 +1222,8 @@ census and the state oracle are out of scope and the script names each and says 
 
 Only a negative carries a burden. An \emph{accepted} verdict is self-evidencing, because
 an answer arrived, and an \emph{inconclusive} one is the standard already declining to
-score. Of the 288 observations, 198 are acceptances, 15 are inconclusive, and 75 are
-refusals. Table~\ref{tab:audit} scores those 75.
+score. Of the 336 observations, 236 are acceptances, 15 are inconclusive, and 85 are
+refusals. Table~\ref{tab:audit} scores those 85.
 
 \begin{table}[t]
 \caption{Every refusal in the published record, scored against the standard that
@@ -1194,12 +1234,12 @@ recorded it.}
 \toprule
 Element & Met & \\
 \midrule
-E1 liveness in the window & 75/75 & \\
-E2 signed control answered & 75/75 & \\
-E3 wire version recorded & 54/75 & \textsuperscript{a} \\
-E4 a priori prediction & 54/75 & \textsuperscript{a} \\
-E5 repetition, any campaign & 64/75 & \textsuperscript{b} \\
-E5 repetition, same campaign & 42/75 & \textsuperscript{b} \\
+E1 liveness in the window & 85/85 & \\
+E2 signed control answered & 85/85 & \\
+E3 wire version recorded & 64/85 & \textsuperscript{a} \\
+E4 a priori prediction & 64/85 & \textsuperscript{a} \\
+E5 repetition, any campaign & 74/85 & \textsuperscript{b} \\
+E5 repetition, same campaign & 42/85 & \textsuperscript{b} \\
 \bottomrule
 \multicolumn{3}{@{}p{0.95\columnwidth}@{}}{\scriptsize \textsuperscript{a}The 21 not
 scored are the breadth campaign, which drives the same MAVLink~2 writer but does not
@@ -1214,7 +1254,7 @@ the vehicle seen alive in the same window and a correctly signed control answere
 same link. No refusal in the corpus rests on a timeout alone.
 
 The weaker rows are worth stating plainly. E3 and E4 are recorded per case by the main
-campaigns and not by the breadth campaign, so a fifth of the refusals carry three
+campaigns and not by the breadth campaign, so a quarter of the refusals carry three
 elements rather than five. Eleven refusals were seen only once with that verdict; all
 eleven are in the breadth campaign, and in every one of them the second pass returned
 \emph{inconclusive} rather than a different answer---the signed control did not come back

@@ -1,26 +1,26 @@
 {
   "what": "audit of every published refusal claim against the paper's E1-E5 standard",
-  "observations_total": 288,
-  "accepted": 198,
+  "observations_total": 336,
+  "accepted": 236,
   "inconclusive": 15,
-  "negatives": 75,
+  "negatives": 85,
   "negatives_meeting": {
-    "E1": 75,
-    "E2": 75,
-    "E3": 54,
-    "E4": 54,
-    "E5": 64,
+    "E1": 85,
+    "E2": 85,
+    "E3": 64,
+    "E4": 64,
+    "E5": 74,
     "E5_same_campaign": 42
   },
   "negatives_meeting_pct": {
     "E1": 100.0,
     "E2": 100.0,
-    "E3": 72.0,
-    "E4": 72.0,
-    "E5": 85.3,
-    "E5_same_campaign": 56.0
+    "E3": 75.3,
+    "E4": 75.3,
+    "E5": 87.1,
+    "E5_same_campaign": 49.4
   },
-  "negatives_meeting_E1_and_E2": 75,
+  "negatives_meeting_E1_and_E2": 85,
   "unevidenced_negatives": [],
   "by_campaign": {
     "pr34780": {
@@ -59,6 +59,15 @@
       "E5": 6,
       "E5_same_campaign": 0
     },
+    "p5-dec": {
+      "negatives": 10,
+      "E1": 10,
+      "E2": 10,
+      "E3": 10,
+      "E4": 10,
+      "E5": 10,
+      "E5_same_campaign": 0
+    },
     "p5-surface": {
       "negatives": 21,
       "E1": 21,
@@ -73,6 +82,7 @@
     "results/p5-ablation/ablation.json": "tests the standard itself by injecting faults; its cases are meant to fail E1/E2",
     "results/p5-board-census/census.json": "a static census of board definitions; makes no runtime claim",
     "results/p5-board-census/summary.json": "a static census of board definitions; makes no runtime claim",
+    "results/p5-dec/state-oracle-sitl.json": "scores a read-back of state, not a silence; its evidence is the read-back itself",
     "results/p5-state-oracle/sitl.json": "scores a read-back of state, not a silence; its evidence is the read-back itself",
     "results/p5-state-oracle/sitl-run2.json": "scores a read-back of state, not a silence; its evidence is the read-back itself",
     "results/p5-state-oracle/linux-run1.json": "scores a read-back of state, not a silence; its evidence is the read-back itself",

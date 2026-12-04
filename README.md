@@ -140,3 +140,8 @@ This is a **defensive** project. It contains no exploit code, no attack automati
 ## Cite
 
 See [CITATION.cff](CITATION.cff). Code: Apache-2.0 ([LICENSE](LICENSE)). Paper, results and docs: CC BY 4.0. Changes: [CHANGELOG.md](CHANGELOG.md). Contributing: [CONTRIBUTING.md](CONTRIBUTING.md).
+
+
+## DOI policy
+
+Zenodo is the canonical DOI source for these five preprints. Cite the five registered Zenodo records linked in the Research papers section. ResearchGate pages are mirrors; their platform-assigned identifiers are not substitutes for the Zenodo publication DOIs. When records are updated, keep this list aligned with the DOI shown on each Zenodo record.

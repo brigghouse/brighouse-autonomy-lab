@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — SOC export bridge
+
+- Added an offline adapter from saved mavaudit JSON reports to normalized SOC posture events, a provenance manifest and an analyst case note. The output redacts the target by default and labels report-generation time separately from first-seen time.
+- Added a reproducible example derived from the recorded ArduPilot 4.7.2 SITL run. It is not a live vehicle feed or production finding.
+
 ## 0.5.0 (2026-11-19) — the Linux case, on the Linux HAL
 
 - **New campaign, `results/linux-hal-ch0/`.** The same master commit built for the

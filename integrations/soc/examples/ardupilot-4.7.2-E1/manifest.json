@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "adapter": "mavaudit-to-soc",
+  "source_tool": "mavaudit",
+  "source_report": "E1-default-serial0.json",
+  "source_report_sha256": "5e1bf62c24dc5abe8b209c5c28ab06edfece5cdb7c1b11b342aaab6cde0b5924",
+  "source_report_time_utc": "2026-11-02T16:29:49Z",
+  "source_mavaudit_version": "0.2.0",
+  "target": "tcp:<redacted>",
+  "scope_ref": null,
+  "event_count": 5,
+  "interpretation": "Derived posture observations for analyst review; not a live alert stream, incident verdict, or production telemetry."
+}

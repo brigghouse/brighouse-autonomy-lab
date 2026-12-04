@@ -8,6 +8,7 @@ Defensive security research on **MAVLink drones and autonomous systems**, with a
 This repository contains:
 
 - **mavaudit**, a key-less MAVLink security auditor with CRA-mapped findings;
+- an **offline SOC export bridge** that converts saved mavaudit findings into provenance-linked JSONL and analyst case notes;
 - a **reproducible SITL lab**: ArduPilot and PX4 built from source, headless, with no hardware or RF;
 - **measured results** on ArduPilot Copter 4.7.2, PX4 v1.17.0 and PX4 v1.18.0-rc1;
 - a **paper draft** and a referenced **literature review**.
@@ -107,6 +108,12 @@ mavaudit verify --target tcp:127.0.0.1:5760 --key-hex <64-hex>   # prove this li
 - **Scope guard:** loopback and private targets only. Before the active probe it also checks the address the traffic actually came from. An active probe over a serial port, which could go out over a telemetry radio, requires `--authorized --scope-ref <id>`.
 - Markdown and JSON reports.
 
+## SOC export bridge
+
+The [offline bridge](integrations/soc/README.md) packages an existing JSON report for SOC review. It emits one normalized posture event per finding, a manifest with the source report SHA-256, and a Markdown case note. The default output redacts the transport target. It never connects to a vehicle or SIEM, and a posture finding is not automatically an incident.
+
+The committed [ArduPilot SITL example](integrations/soc/examples/ardupilot-4.7.2-E1/case.md) is derived from `results/ardupilot-4.7.2/E1-default-serial0.json`; it is explicitly lab-observed, not production telemetry.
+
 ## Reproduce the lab
 
 ```bash
@@ -125,6 +132,7 @@ Full guide: [docs/setup.md](docs/setup.md) (Spanish: [docs/setup.es.md](docs/set
 | Path | What |
 |---|---|
 | [`mavaudit/`](mavaudit/) | The auditor; `mavaudit/sim/fake_vehicle.py` is the reference vehicle used in tests |
+| [`integrations/soc/`](integrations/soc/) | Offline export from saved mavaudit JSON reports into provenance-linked SOC events |
 | [`tests/`](tests/) | 53 tests: auditor (unsigned, signed, signing-exempt and MAVLink 1 vehicles, advisories, exit codes, scope guard), the formal model (incl. conformance against recorded SITL observations) and the score (incl. the empty-run guard) |
 | [`scripts/`](scripts/) | SITL build and experiment runners |
 | [`results/`](results/README.md) | Recorded evidence: measured runs, plus source-derived extraction (`allowlists/`) and static build inspection, each labelled in its own README |

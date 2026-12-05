@@ -136,7 +136,7 @@ Full guide: [docs/setup.md](docs/setup.md) (Spanish: [docs/setup.es.md](docs/set
 | [`tests/`](tests/) | 53 tests: auditor (unsigned, signed, signing-exempt and MAVLink 1 vehicles, advisories, exit codes, scope guard), the formal model (incl. conformance against recorded SITL observations) and the score (incl. the empty-run guard) |
 | [`scripts/`](scripts/) | SITL build and experiment runners |
 | [`results/`](results/README.md) | Recorded evidence: measured runs, plus source-derived extraction (`allowlists/`) and static build inspection, each labelled in its own README |
-| [`papers/`](papers/README.md) | The four preprints (LaTeX sources, figures regenerated from `results/`) and their DOIs. `paper/paper1-draft.md` is the superseded early draft, kept for the record |
+| [`papers/`](papers/README.md) | The five preprints (LaTeX sources, figures regenerated from `results/`) and their DOIs. `paper/paper1-draft.md` is the superseded early draft, kept for the record |
 | [`research/`](research/) | [Literature review](research/literature-review.md) (20 academic references plus 17 regulatory and project sources, CVE tables) and [experiment plan](research/experiment-plan.md) |
 | [`notebook/`](notebook/INDEX.md) | Lab notebook: diary, lessons learned, roadmap. Open the repo root as an Obsidian vault |
 | [`docs/`](docs/) | Setup guides, the findings reference, and an example report |

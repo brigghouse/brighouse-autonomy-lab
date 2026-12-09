@@ -1,0 +1,105 @@
+{
+  "what": "does the blank-key disable (and a normal key) survive a reboot?",
+  "platform": "sitl",
+  "config": "E (channel 0 = SERIAL1)",
+  "pr": "ArduPilot/ardupilot#34780",
+  "master_rev": "untagged@da4c631429d3",
+  "pr_rev": "untagged@cbb572e937ac",
+  "started_utc": "2026-12-09T22:32:23Z",
+  "runs": [
+    {
+      "build": "master",
+      "config": "E",
+      "case": "control",
+      "steps": {
+        "after_install": {
+          "signed_answered": true,
+          "unsigned_answered": false,
+          "heartbeats": 0,
+          "link_live": false,
+          "signing_enforced": true
+        },
+        "after_reboot": {
+          "unsigned_answered": false,
+          "heartbeats": 6,
+          "link_live": true,
+          "signing_enforced": true
+        }
+      }
+    },
+    {
+      "build": "master",
+      "config": "E",
+      "case": "attack",
+      "steps": {
+        "after_install": {
+          "signed_answered": true,
+          "unsigned_answered": false,
+          "heartbeats": 0,
+          "link_live": false,
+          "signing_enforced": true
+        },
+        "after_attack": {
+          "signed_answered": true,
+          "unsigned_answered": true,
+          "heartbeats": 0,
+          "link_live": false,
+          "signing_enforced": false
+        },
+        "after_reboot": {
+          "unsigned_answered": true,
+          "heartbeats": 1,
+          "link_live": true,
+          "signing_enforced": false
+        }
+      }
+    },
+    {
+      "build": "pr34780",
+      "config": "E",
+      "case": "control",
+      "steps": {
+        "after_install": {
+          "signed_answered": true,
+          "unsigned_answered": false,
+          "heartbeats": 0,
+          "link_live": false,
+          "signing_enforced": true
+        },
+        "after_reboot": {
+          "unsigned_answered": false,
+          "heartbeats": 6,
+          "link_live": true,
+          "signing_enforced": true
+        }
+      }
+    },
+    {
+      "build": "pr34780",
+      "config": "E",
+      "case": "attack",
+      "steps": {
+        "after_install": {
+          "signed_answered": true,
+          "unsigned_answered": false,
+          "heartbeats": 0,
+          "link_live": false,
+          "signing_enforced": true
+        },
+        "after_attack": {
+          "signed_answered": true,
+          "unsigned_answered": false,
+          "heartbeats": 0,
+          "link_live": false,
+          "signing_enforced": true
+        },
+        "after_reboot": {
+          "unsigned_answered": false,
+          "heartbeats": 5,
+          "link_live": true,
+          "signing_enforced": true
+        }
+      }
+    }
+  ]
+}

@@ -1056,6 +1056,12 @@ SERIAL0-as-USB (A) it disabled signing on both builds, the recovery path the fix
 on USB; on the non-USB channel~0 (E) the pull request removed it, exactly as it removes
 key replacement. The author of PR~\#34780 confirmed this mechanism from the source on
 3~December~2026 and noted they had not run the blank-key variant; this campaign runs it.
+The disable is also persistent: \code{handle\_setup\_signing()} writes the blank key to
+storage (\code{signing\_key\_save}) and \code{load\_signing\_key()} reloads it at boot, so a
+power cycle does not restore signing. A separate campaign measures this (SITL~E, two runs,
+\code{results/p5-persistence}): a keyed vehicle that was not attacked reboots with signing
+enforced, whereas one disabled by an unsigned blank-key \ssig{} reboots still unprotected.
+The operator cannot recover by rebooting; they must notice the loss and re-provision.
 
 \paragraph{Recovery and takeover are one capability} Experiment~R makes the trade-off
 of R6 (Section~\ref{sec:open}) concrete. On \code{master}, after another party has installed $K_x$ at first

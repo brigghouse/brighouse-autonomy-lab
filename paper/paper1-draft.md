@@ -1,13 +1,13 @@
 ---
 title: "MAVLink Security in 2026: Message Signing in PX4 and ArduPilot and What the EU Cyber Resilience Act Means for Drone Manufacturers"
-author: "Ian Brighouse, Brighouse Security Labs"
+author: "Ian Brighouse, independent researcher"
 date: 2026-11-02
 status: DRAFT v0.2. Results from SITL runs on 2026-11-02 (see results/). GCS interoperability (E5) is still pending.
 ---
 
 # MAVLink Security in 2026: Message Signing in PX4 and ArduPilot and What the EU Cyber Resilience Act Means for Drone Manufacturers
 
-**Ian Brighouse**, Brighouse Security Labs
+**Ian Brighouse**, independent researcher
 
 > **Draft notes (remove before publication)**
 > - `[cite:key]` refers to the BibTeX entries in `research/literature-review.md` §8.

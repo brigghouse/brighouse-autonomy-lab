@@ -3,7 +3,7 @@
 [![ci](https://github.com/brigghouse/brighouse-autonomy-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/brigghouse/brighouse-autonomy-lab/actions/workflows/ci.yml)
 ![license](https://img.shields.io/badge/license-Apache--2.0-blue)
 
-Defensive security research on **MAVLink drones and autonomous systems**, with a focus on what the **EU Cyber Resilience Act (CRA)** now requires from manufacturers. By [Ian Brighouse](https://www.linkedin.com/in/ian-brighouse-349548338) / Brighouse Security Labs.
+Defensive security research on **MAVLink drones and autonomous systems**, with a focus on what the **EU Cyber Resilience Act (CRA)** now requires from manufacturers. By [Ian Brighouse](https://www.linkedin.com/in/ian-brighouse-349548338) / BrighouseSec, independent security research.
 
 This repository contains:
 

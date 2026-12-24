@@ -1,6 +1,6 @@
 # Literature Review 2: Formal Verification, Longitudinal Measurement, Regulatory Crosswalks
 
-**Programme:** Defensive MAVLink drone-link security (Brighouse Security Labs, Spain)
+**Programme:** Defensive MAVLink drone-link security (independent research, Ian Brighouse)
 **Author of this review:** Ian Brighouse (compiled with tool-assisted search)
 **Date:** 2026-11-02
 **Scope:** Three research questions (Q1 formal/symbolic verification, Q2 longitudinal measurement of security defaults, Q3 regulatory-technical crosswalks), plus venue and IEEEtran notes.

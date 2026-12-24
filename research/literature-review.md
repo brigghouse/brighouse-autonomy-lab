@@ -1,7 +1,7 @@
 # Literature review: MAVLink security in 2026
 
 **Working title:** "MAVLink security in 2026: the state of message signing in PX4 and ArduPilot, and what the EU Cyber Resilience Act means for drone makers"
-**Author:** Ian Brighouse, Brighouse Security Labs
+**Author:** Ian Brighouse, independent researcher
 **Research cut-off:** 2026-11-02
 **Scope:** Defensive, survey-level. Attack classes are described only at the conceptual level used in the published literature. There are no procedures or exploit code.
 

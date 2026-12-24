@@ -133,7 +133,7 @@ Full guide: [docs/setup.md](docs/setup.md) (Spanish: [docs/setup.es.md](docs/set
 |---|---|
 | [`mavaudit/`](mavaudit/) | The auditor; `mavaudit/sim/fake_vehicle.py` is the reference vehicle used in tests |
 | [`integrations/soc/`](integrations/soc/) | Offline export from saved mavaudit JSON reports into provenance-linked SOC events |
-| [`tests/`](tests/) | 53 tests: auditor (unsigned, signed, signing-exempt and MAVLink 1 vehicles, advisories, exit codes, scope guard), the formal model (incl. conformance against recorded SITL observations) and the score (incl. the empty-run guard) |
+| [`tests/`](tests/) | 85 tests: auditor (unsigned, signed, signing-exempt and MAVLink 1 vehicles, advisories, exit codes, scope guard), the formal model (incl. conformance against recorded SITL observations), the score (incl. the empty-run guard) and the Paper 5 evidence audit and policy diff |
 | [`scripts/`](scripts/) | SITL build and experiment runners |
 | [`results/`](results/README.md) | Recorded evidence: measured runs, plus source-derived extraction (`allowlists/`) and static build inspection, each labelled in its own README |
 | [`papers/`](papers/README.md) | The five preprints (LaTeX sources, figures regenerated from `results/`) and their DOIs. `paper/paper1-draft.md` is the superseded early draft, kept for the record |
